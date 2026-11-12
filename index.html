@@ -2315,12 +2315,19 @@
           <div id="pro-status-detail" style="font-size:13px;color:var(--ink-dim);margin-bottom:12px;line-height:1.45;">
             Plano gratuito ativo. Recursos avançados (importação, Drive, metas, dívidas, regras e exportação) ficam bloqueados.
           </div>
-          <div class="btn-row" style="margin-top:0;flex-wrap:wrap;">
-            <button type="button" class="btn" id="cfg-btn-upgrade-pro" style="padding:8px 14px;">Assinar Pro</button>
-            <button type="button" class="btn secondary" id="cfg-btn-activate-test" style="padding:8px 14px;" title="Apenas para teste local">Ativar Pro (teste)</button>
+          <div id="pro-welcome-box" style="display:none;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(201,162,39,.35);background:linear-gradient(135deg,rgba(201,162,39,.12),rgba(89,179,163,.08));">
+            <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin:0 0 4px;font-family:var(--font-display);">Bônus de boas-vindas</div>
+            <div style="font-size:12.5px;color:var(--ink-dim);line-height:1.45;margin:0 0 10px;">
+              Como agradecimento por começar no Meu Caixa Inteligente, você pode ativar <strong style="color:var(--ink);">1 ano de Pro</strong> sem custo — importação, backup no Drive, metas e relatórios liberados.
+            </div>
+            <button type="button" class="btn" id="cfg-btn-welcome-pro" style="padding:10px 16px;width:100%;">Ativar meu bônus de 1 ano</button>
+          </div>
+          <div class="btn-row" style="margin-top:0;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn" id="cfg-btn-upgrade-pro" style="padding:8px 14px;">Ver planos Pro</button>
+            <button type="button" class="btn secondary" id="cfg-btn-activate-test" style="padding:8px 14px;display:none;" title="Somente desenvolvimento">Ativar Pro (dev)</button>
           </div>
           <p style="font-size:11.5px;color:var(--ink-faint);margin:10px 0 0;line-height:1.45;">
-            No app da Play Store a compra será feita pela Google. Aqui no navegador o botão “Ativar Pro (teste)” libera tudo para você validar o fluxo.
+            O bônus de boas-vindas é pessoal e válido por 12 meses a partir da ativação. Depois, você poderá renovar pela loja ou pelo site.
           </p>
         </div>
 
@@ -2872,31 +2879,40 @@
 <!-- ========== PAYWALL PRO ========== -->
 <div class="modal-bg" id="paywall-modal-bg">
   <div class="modal" style="max-width:440px;">
-    <h3 style="margin-bottom:6px;">Desbloqueie o Livro-Caixa Pro</h3>
-    <p style="color:var(--ink-dim);font-size:14px;margin:0 0 18px;line-height:1.5;">
-      Você tentou usar: <strong id="paywall-feature-name" style="color:var(--ink);">recurso Pro</strong>
+    <h3 style="margin-bottom:6px;font-family:var(--font-display);">Meu Caixa Inteligente Pro</h3>
+    <p style="color:var(--ink-dim);font-size:14px;margin:0 0 14px;line-height:1.5;">
+      Para usar <strong id="paywall-feature-name" style="color:var(--ink);">este recurso</strong>, é necessário o plano Pro.
     </p>
 
-    <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:18px;">
-      <div style="font-size:13px;color:var(--ink-dim);margin-bottom:10px;">Incluso no Pro:</div>
-      <ul style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.7;color:var(--ink);">
+    <div style="margin:0 0 14px;padding:14px 14px;border-radius:12px;border:1px solid rgba(201,162,39,.4);background:linear-gradient(135deg,rgba(201,162,39,.14),rgba(89,179,163,.1));">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--gold,#C9A227);margin:0 0 4px;">Bônus de boas-vindas</div>
+      <div style="font-size:15px;font-weight:700;color:var(--ink);margin:0 0 4px;font-family:var(--font-display);">1 ano de Pro, por nossa conta</div>
+      <p style="font-size:12.5px;color:var(--ink-dim);line-height:1.45;margin:0 0 12px;">
+        Oferta exclusiva para novos usuários: ative agora e tenha 12 meses com todos os recursos avançados liberados.
+      </p>
+      <button type="button" class="btn" id="paywall-welcome" style="width:100%;padding:12px 16px;font-weight:700;">Resgatar bônus de 1 ano</button>
+    </div>
+
+    <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;">
+      <div style="font-size:12.5px;color:var(--ink-dim);margin-bottom:8px;">O que está incluso no Pro</div>
+      <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.65;color:var(--ink);">
         <li>Importação OFX, PDF + OCR e planilhas</li>
         <li>Backup automático no Google Drive</li>
         <li>Metas, dívidas e regras inteligentes</li>
         <li>Relatórios avançados e exportação completa</li>
-        <li>Contas ilimitadas</li>
       </ul>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:10px;">
-      <button class="btn" id="paywall-yearly" style="width:100%;justify-content:space-between;padding:14px 18px;">
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="font-size:11.5px;color:var(--ink-faint);text-align:center;margin:0 0 2px;">Ou escolha um plano pago depois do bônus</div>
+      <button class="btn secondary" id="paywall-yearly" style="width:100%;justify-content:space-between;padding:12px 16px;">
         <span>Anual — R$ 149</span>
-        <span style="font-size:12px;opacity:.85;">Melhor valor</span>
+        <span style="font-size:12px;opacity:.85;">12 meses</span>
       </button>
       <button class="btn secondary" id="paywall-monthly" style="width:100%;">
         Mensal — R$ 19,90
       </button>
-      <button class="btn ghost" id="paywall-close" style="width:100%;margin-top:4px;">
+      <button class="btn ghost" id="paywall-close" style="width:100%;margin-top:2px;">
         Continuar no plano gratuito
       </button>
     </div>
@@ -3135,7 +3151,13 @@ let state = {
 
 /* ============================================================
    ASSINATURA PRO
+   ------------------------------------------------------------
+   PRO_FEATURES_ENABLED = false → Pro oculto; app 100% livre
+   (ideal para Play Store antes do Billing).
+   Para reativar paywall/cobrança: mude para true.
    ============================================================ */
+var PRO_FEATURES_ENABLED = false;
+
 function ensureSubscriptionObject(){
   if(!state.settings) state.settings = {};
   if(!state.settings.subscription){
@@ -3150,6 +3172,7 @@ function ensureSubscriptionObject(){
 }
 
 function isPro(){
+  if(typeof PRO_FEATURES_ENABLED !== 'undefined' && !PRO_FEATURES_ENABLED) return true;
   const sub = ensureSubscriptionObject();
   if(!sub || sub.status !== 'active') return false;
   if(sub.expiresAt){
@@ -3163,16 +3186,18 @@ function isPro(){
 }
 
 function requirePro(featureName = 'este recurso'){
+  if(typeof PRO_FEATURES_ENABLED !== 'undefined' && !PRO_FEATURES_ENABLED) return true;
   if(isPro()) return true;
   showPaywall(featureName);
   return false;
 }
 
 function showPaywall(featureName = 'este recurso'){
+  if(typeof PRO_FEATURES_ENABLED !== 'undefined' && !PRO_FEATURES_ENABLED) return;
   const bg = document.getElementById('paywall-modal-bg');
   const nameEl = document.getElementById('paywall-feature-name');
   if(nameEl) nameEl.textContent = featureName;
-  if(bg) bg.classList.add('active');
+  if(bg){ bg.style.display = ''; bg.classList.add('active'); }
 }
 
 function hidePaywall(){
@@ -3182,8 +3207,20 @@ function hidePaywall(){
 
 /** Atualiza badge da sidebar e card de assinatura em Config */
 function updateProUI(){
-  const pro = isPro();
+  const proEnabled = (typeof PRO_FEATURES_ENABLED === 'undefined' || !!PRO_FEATURES_ENABLED);
+  const card = document.getElementById('pro-config-card');
   const badge = document.getElementById('pro-badge');
+  const pw = document.getElementById('paywall-modal-bg');
+  if(!proEnabled){
+    if(card) card.style.display = 'none';
+    if(badge) badge.style.display = 'none';
+    if(pw){ pw.classList.remove('active'); pw.style.display = 'none'; }
+    return;
+  }
+  if(card) card.style.display = '';
+  if(pw) pw.style.display = '';
+
+  const pro = isPro();
   if(badge) badge.style.display = pro ? 'inline-block' : 'none';
 
   const pill = document.getElementById('pro-status-pill');
@@ -3212,21 +3249,32 @@ function updateProUI(){
       const expTxt = exp && !isNaN(exp.getTime())
         ? exp.toLocaleDateString('pt-BR')
         : '—';
-      const plan = sub.productId === 'pro_monthly' ? 'Mensal' : (sub.productId === 'pro_yearly' ? 'Anual' : 'Pro');
-      detail.innerHTML = `Plano <strong style="color:var(--ink);">${plan}</strong> ativo até <strong style="color:var(--ink);">${expTxt}</strong>. Todos os recursos estão liberados.`;
+      let plan = 'Pro';
+      if(sub.productId === 'pro_monthly') plan = 'Mensal';
+      else if(sub.productId === 'pro_welcome') plan = 'Bônus de boas-vindas (1 ano)';
+      else if(sub.productId === 'pro_yearly') plan = 'Anual';
+      detail.innerHTML = `Plano <strong style="color:var(--ink);">${plan}</strong> ativo até <strong style="color:var(--ink);">${expTxt}</strong>. Todos os recursos avançados estão liberados.`;
     } else if(sub.status === 'expired'){
-      detail.textContent = 'Sua assinatura expirou. Renove para continuar usando importação, Drive, metas e demais recursos Pro.';
+      detail.textContent = 'Seu período Pro encerrou. Renove para continuar com importação, Drive, metas e demais recursos avançados.';
     } else {
-      detail.textContent = 'Plano gratuito ativo. Recursos avançados (importação, Drive, metas, dívidas, regras e exportação) ficam bloqueados.';
+      detail.textContent = 'Plano gratuito ativo. Recursos avançados (importação, Drive, metas, dívidas, regras e exportação) ficam bloqueados até ativar o Pro.';
     }
   }
 
-  // Esconde botão de upgrade se já for Pro
+  const welcomeBox = document.getElementById('pro-welcome-box');
+  if(welcomeBox){
+    let claimed = false;
+    try{ claimed = localStorage.getItem('lc-welcome-pro-claimed') === '1'; }catch(e){}
+    welcomeBox.style.display = (!pro && !claimed) ? 'block' : 'none';
+  }
+
   const upBtn = document.getElementById('cfg-btn-upgrade-pro');
   if(upBtn) upBtn.style.display = pro ? 'none' : '';
+  const welcomeBtn = document.getElementById('cfg-btn-welcome-pro');
+  if(welcomeBtn) welcomeBtn.style.display = pro ? 'none' : '';
 }
 
-/** Ativa Pro manualmente (útil para testes ou códigos de ativação) */
+/** Ativa Pro (bônus de boas-vindas, compra ou código) */
 function activatePro(productId = 'pro_yearly', days = 365){
   const sub = ensureSubscriptionObject();
   const expires = new Date();
@@ -3235,11 +3283,37 @@ function activatePro(productId = 'pro_yearly', days = 365){
   sub.productId = productId;
   sub.expiresAt = expires.toISOString();
   sub.lastChecked = new Date().toISOString();
+  if(productId === 'pro_welcome'){
+    try{ localStorage.setItem('lc-welcome-pro-claimed', '1'); }catch(e){}
+  }
   saveState();
   hidePaywall();
   updateProUI();
-  showToast('Livro-Caixa Pro ativado!');
+  if(productId === 'pro_welcome'){
+    showToast('Bônus de boas-vindas ativado: 1 ano de Pro.');
+    try{
+      alert('Bônus de boas-vindas ativado\n\nVocê tem 1 ano de Meu Caixa Inteligente Pro a partir de hoje.\nVálido até '+expires.toLocaleDateString('pt-BR')+'.\n\nImportação, backup no Drive, metas e relatórios já estão liberados.');
+    }catch(e){}
+  } else {
+    showToast('Meu Caixa Inteligente Pro ativado.');
+  }
   try{ renderDashboard(); }catch(e){}
+}
+
+function activateWelcomePro(){
+  if(isPro()){
+    showToast('Seu Pro já está ativo.');
+    return;
+  }
+  let claimed = false;
+  try{ claimed = localStorage.getItem('lc-welcome-pro-claimed') === '1'; }catch(e){}
+  if(claimed){
+    showToast('O bônus de boas-vindas já foi utilizado neste aparelho.');
+    return;
+  }
+  const ok = confirm('Ativar bônus de boas-vindas?\n\nVocê receberá 1 ano de Pro sem custo, com todos os recursos avançados liberados.\n\nConfirmar ativação?');
+  if(!ok) return;
+  activatePro('pro_welcome', 365);
 }
 
 /** Placeholder para integração futura com Google Play Billing / RevenueCat / Capacitor */
@@ -3276,9 +3350,15 @@ function initPaywallUI(){
   }
   if(cfgUpgrade) cfgUpgrade.addEventListener('click', ()=> showPaywall('Assinatura Pro'));
   if(cfgTest) cfgTest.addEventListener('click', ()=> activatePro('pro_yearly', 365));
+  const cfgWelcome = document.getElementById('cfg-btn-welcome-pro');
+  if(cfgWelcome) cfgWelcome.addEventListener('click', ()=> activateWelcomePro());
+  const pwWelcome = document.getElementById('paywall-welcome');
+  if(pwWelcome) pwWelcome.addEventListener('click', ()=> activateWelcomePro());
 
   updateProUI();
 }
+window.activateWelcomePro = activateWelcomePro;
+
 
 // STORAGE_KEY_BASE, AUTH_SESSION_KEY, AUTH_CLIENT_ID_KEY já no topo (var)
 
@@ -12587,7 +12667,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-10-29-drivelist';
+        const CACHE = 'mci-v2026-11-11-prooff';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./']).catch(()=>{})));

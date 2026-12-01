@@ -438,7 +438,7 @@
   }
   .review-table td{padding:7px 6px;border-bottom:1px dashed var(--line);vertical-align:middle;}
   .review-table tr.rv-dup{background:rgba(217,124,87,.06);}
-  .dup-badge{
+  .rv-card-badges{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px;align-items:center;}.dup-badge{max-width:100%;
     display:inline-block;margin-top:4px;font-size:10px;font-weight:600;text-transform:uppercase;
     letter-spacing:.4px;color:var(--warn);background:rgba(217,124,87,.12);
     padding:2px 7px;border-radius:20px;
@@ -9779,17 +9779,19 @@ function findDuplicateMatch(candidate, { batchSeenSigs, batchSeenExt } = {}){
   const reasons = [];
   const ext = candidate.externalId ? String(candidate.externalId) : '';
   if(ext){
-    if(state.transactions.some(t=> t.externalId && String(t.externalId)===ext))
-      reasons.push({ level:'exact', reason:'mesmo FITID/ID externo na base' });
+    const byExt = state.transactions.find(t=> t.externalId && String(t.externalId)===ext);
+    if(byExt)
+      reasons.push({ level:'exact', reason:'mesmo FITID/ID externo na base', matchId: byExt.id, origin:'base' });
     if(batchSeenExt && batchSeenExt.has(ext))
-      reasons.push({ level:'exact', reason:'mesmo FITID/ID repetido no arquivo' });
+      reasons.push({ level:'exact', reason:'mesmo FITID/ID repetido neste arquivo', origin:'file' });
   }
   const sig = txSignature(candidate.date, candidate.desc, candidate.amount, candidate.installment, null);
   // assinatura sem externalId (data+desc+valor+parcela)
-  if(state.transactions.some(t=> txSignature(t.date, t.desc, t.amount, t.installment, null) === sig))
-    reasons.push({ level:'exact', reason:'mesma data, descrição e valor na base' });
+  const bySig = state.transactions.find(t=> txSignature(t.date, t.desc, t.amount, t.installment, null) === sig);
+  if(bySig)
+    reasons.push({ level:'exact', reason:'mesma data, descrição e valor na base', matchId: bySig.id, origin:'base' });
   if(batchSeenSigs && batchSeenSigs.has(sig))
-    reasons.push({ level:'exact', reason:'linha repetida no arquivo' });
+    reasons.push({ level:'exact', reason:'linha repetida neste arquivo', origin:'file' });
 
   // near-duplicate: mesmo dia, mesmo valor, descrição parecida (soft), mesma conta se houver
   // Parcelas diferentes (2/4 vs 3/4) NÃO são duplicata — são cobranças subsequentes
@@ -9804,7 +9806,7 @@ function findDuplicateMatch(candidate, { batchSeenSigs, batchSeenExt } = {}){
     if(txSignature(t.date, t.desc, t.amount, t.installment, null) === sig) return false;
     return true;
   });
-  if(near) reasons.push({ level:'near', reason:'mesmo dia/valor e descrição parecida (possível duplicata)', matchId: near.id });
+  if(near) reasons.push({ level:'near', reason:'mesmo dia/valor e descrição parecida (possível duplicata)', matchId: near.id, origin:'base' });
 
   // OCR ↔ extrato (OFX/CSV/PDF): mesma compra com textos diferentes
   // Fluxo comum: cupom OCR primeiro (com itens) e extrato depois
@@ -9831,7 +9833,8 @@ function findDuplicateMatch(candidate, { batchSeenSigs, batchSeenExt } = {}){
       reasons.push({
         level: 'near',
         reason: 'mesmo valor e data próxima de '+who+' (OCR e extrato costumam ter textos diferentes — possível mesma compra)',
-        matchId: cross.id
+        matchId: cross.id,
+        origin: 'base'
       });
     }
   }
@@ -9839,6 +9842,20 @@ function findDuplicateMatch(candidate, { batchSeenSigs, batchSeenExt } = {}){
   return reasons;
 }
 
+function formatDupWhen(isoOrTs){
+  if(!isoOrTs) return '';
+  try{
+    // importedAt as YYYY-MM-DD
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(isoOrTs))){
+      const [y,m,d] = String(isoOrTs).split('-');
+      return d+'/'+m+'/'+y;
+    }
+    const n = Number(isoOrTs);
+    const dt = !isNaN(n) && n > 1e11 ? new Date(n) : new Date(isoOrTs);
+    if(isNaN(dt.getTime())) return '';
+    return dt.toLocaleDateString('pt-BR');
+  }catch(e){ return ''; }
+}
 function flagDuplicates(items){
   const batchSeenSigs = new Set();
   const batchSeenExt = new Set();
@@ -9849,10 +9866,22 @@ function flagDuplicates(items){
     it.duplicate = exact || near;
     it.dupLevel = exact ? 'exact' : (near ? 'near' : null);
     it.dupReasons = reasons.map(r=> r.reason);
-    const withMatch = reasons.find(r=> r.matchId);
+    it.dupOrigin = (reasons.find(r=> r.origin==='file') ? 'file' : (reasons.find(r=> r.origin==='base') ? 'base' : null));
+    const withMatch = reasons.find(r=> r.matchId) || reasons.find(r=> r.matchId);
     it.matchId = withMatch ? withMatch.matchId : null;
     it.matchTx = it.matchId ? state.transactions.find(t=> t.id === it.matchId) : null;
     it.matchIsOcr = !!(it.matchTx && it.matchTx.source === 'ocr');
+    if(it.matchTx){
+      it.matchDate = it.matchTx.date || '';
+      it.matchImportedAt = it.matchTx.importedAt || '';
+      it.matchCreatedAt = it.matchTx.createdAt || '';
+      it.matchSource = it.matchTx.source || '';
+    } else {
+      it.matchDate = '';
+      it.matchImportedAt = '';
+      it.matchCreatedAt = '';
+      it.matchSource = '';
+    }
     const sig = txSignature(it.date, it.desc, it.amount, it.installment, null);
     batchSeenSigs.add(sig);
     if(it.externalId) batchSeenExt.add(String(it.externalId));
@@ -10115,7 +10144,32 @@ function renderReviewTable(containerId, items, sourceType, mode){
     const amt = (it.amount!=null && !isNaN(it.amount)) ? it.amount : '';
     const desc = escapeAttr(it.desc||'');
     const badges = [];
-    if(it.duplicate) badges.push('<span class="dup-badge">duplicata</span>');
+    if(it.duplicate){
+      if(it.dupOrigin === 'file'){
+        badges.push('<span class="dup-badge" title="Linha repetida neste mesmo arquivo">duplicata · neste arquivo</span>');
+      } else if(it.dupOrigin === 'base' || it.matchTx){
+        const whenImport = formatDupWhen(it.matchImportedAt || it.matchCreatedAt);
+        const whenTx = formatDupWhen(it.matchDate);
+        let tip = (it.dupReasons && it.dupReasons[0]) ? it.dupReasons[0] : 'já existe na base';
+        let label = 'duplicata · na base';
+        if(whenImport) label += ' · importado '+whenImport;
+        else if(whenTx) label += ' · data '+whenTx;
+        if(it.matchSource) tip += ' · origem: '+(it.matchSource);
+        badges.push('<span class="dup-badge" title="'+escapeAttr(tip)+'">'+escapeHTML(label)+'</span>');
+      } else {
+        badges.push('<span class="dup-badge">duplicata</span>');
+      }
+      // segunda linha de contexto curta sob o badge principal (só se tiver data)
+      if(it.dupOrigin === 'base' && (it.matchImportedAt || it.matchDate)){
+        const parts = [];
+        if(it.matchDate) parts.push('lanç. '+formatDupWhen(it.matchDate));
+        if(it.matchImportedAt) parts.push('importado em '+formatDupWhen(it.matchImportedAt));
+        else if(it.matchCreatedAt) parts.push('salvo em '+formatDupWhen(it.matchCreatedAt));
+        if(parts.length){
+          badges.push('<span class="dup-badge" style="opacity:.85;font-weight:500;text-transform:none;letter-spacing:0;" title="Registro já existente">'+escapeHTML(parts.join(' · '))+'</span>');
+        }
+      }
+    }
     if(it.installment) badges.push('<span class="dup-badge" style="color:var(--gold);">Parcela '+it.installment.current+'/'+it.installment.total+'</span>');
     if(it.matchIsOcr) badges.push('<span class="dup-badge" style="color:var(--accent);">OCR</span>');
 
@@ -12667,7 +12721,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-11-11-prooff';
+        const CACHE = 'mci-v2026-12-01-dupinfo';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./']).catch(()=>{})));

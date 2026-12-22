@@ -3573,21 +3573,51 @@ function normalizeLoadedState(parsed){
     .forEach(dc => state.categories.push(dc));
 }
 
+// Proteções P01-P03: bloqueio por perfil, persistência e conflito de sincronização.
+const mciBlockedStorageKeys = new Set();
+let mciDriveConflict = true; // envio automático só após verificação do Drive
+function mciValidateStoredState(value){
+  if(!value || typeof value !== 'object' || Array.isArray(value) || !Array.isArray(value.transactions))
+    throw new Error('Estrutura de dados inválida: transactions ausente.');
+  for(const key of ['categories','categoryRules','recurringTemplates','goals','debts','transactionTypes']){
+    if(value[key] != null && !Array.isArray(value[key])) throw new Error('Campo inválido: '+key);
+  }
+  for(const key of ['settings','accounts','accountLimits','importPrefs']){
+    if(value[key] != null && (typeof value[key] !== 'object' || Array.isArray(value[key]))) throw new Error('Campo inválido: '+key);
+  }
+  return value;
+}
+function mciLoadFailure(key, err){
+  mciBlockedStorageKeys.add(key);
+  console.error('MCI: leitura bloqueada para preservar dados', err);
+  const message = 'Falha ao ler dados deste perfil. Salvamento bloqueado para evitar sobrescrita. Exporte/recupere o backup antes de continuar.';
+  try{ showToast(message); }catch(e){}
+  try{ setTimeout(()=>alert(message), 0); }catch(e){}
+}
+function mciAssertWritable(){
+  if(mciBlockedStorageKeys.has(activeStorageKey())) throw new Error('Dados locais não carregados; gravação bloqueada.');
+}
+function mciFlushPendingSave(){
+  if(!saveTimer || STORAGE_MODE !== 'local' || mciBlockedStorageKeys.has(activeStorageKey())) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  try{ persistStateNow(); }catch(e){ console.error('Falha ao gravar alterações pendentes',e); }
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden') mciFlushPendingSave(); });
+window.addEventListener('pagehide', mciFlushPendingSave);
 async function loadState(){
   STORAGE_KEY = activeStorageKey();
-  if(STORAGE_MODE === 'cloud'){
-    try{
-      const res = await window.storage.get(STORAGE_KEY, false);
-      if(res && res.value) normalizeLoadedState(JSON.parse(res.value));
-    }catch(e){ /* sem dados salvos ainda — ok, mantém os padrões */ }
-    return;
-  }
-  if(STORAGE_MODE === 'local'){
-    try{
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if(raw) normalizeLoadedState(JSON.parse(raw));
-    }catch(e){ /* sem dados salvos ainda — ok, mantém os padrões */ }
-  }
+  const key = STORAGE_KEY;
+  try{
+    let raw = null;
+    if(STORAGE_MODE === 'cloud'){
+      const res = await window.storage.get(key, false);
+      raw = res && res.value;
+    }else if(STORAGE_MODE === 'local'){
+      raw = window.localStorage.getItem(key);
+    }
+    if(raw != null && raw !== '') normalizeLoadedState(mciValidateStoredState(JSON.parse(raw)));
+    mciBlockedStorageKeys.delete(key);
+  }catch(e){ mciLoadFailure(key,e); }
 }
 
 let saveTimer = null;
@@ -3626,6 +3656,7 @@ function compactStateForStorage(src){
   }
 }
 function persistStateNow(){
+  mciAssertWritable();
   STORAGE_KEY = activeStorageKey();
   const payload = JSON.stringify(compactStateForStorage(state));
   if(STORAGE_MODE === 'local'){
@@ -3651,6 +3682,7 @@ function persistStateNow(){
 }
 
 function saveState(){
+  if(mciBlockedStorageKeys.has(activeStorageKey())){ mciLoadFailure(activeStorageKey(), new Error("Gravação impedida")); return; }
   try{ markGistDirty(); }catch(e){}
   try{ markDriveDirty(); }catch(e){}
   clearTimeout(saveTimer);
@@ -3673,7 +3705,8 @@ function saveState(){
         showToast('Erro ao salvar localmente: ' + (e && e.message ? e.message : 'motivo desconhecido'));
       }
     }
-    syncToFile();
+    if(!mciBlockedStorageKeys.has(activeStorageKey())) syncToFile();
+    saveTimer = null;
   }, 250);
 }
 
@@ -13908,6 +13941,7 @@ async function restoreDriveBackupById(fileId, fileName){
         try{ renderDashboard(); }catch(e){}
         try{ renderTransactions(true); }catch(e){}
       }
+      mciDriveConflict = false;
       saveDriveFileId(fileId);
       setDriveStatus('Restaurado · '+label+' · '+parsed.transactions.length+' lanç. · '+new Date().toLocaleString('pt-BR'));
       showToast('Backup restaurado: '+label);
@@ -14088,7 +14122,7 @@ async function enableDriveAutoClick(){
   }
 }
 async function tryDrivePush(reason){
-  if(!isDriveAutoEnabled()) return false;
+  if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return false;
   if(!driveDirty && reason !== 'manual' && reason !== 'enable') return false;
   const token = driveAccessToken || loadDriveToken();
   if(!token){
@@ -14126,6 +14160,7 @@ async function tryDrivePullOnEnter(){
     setDriveStatus('Verificando backup no Drive…');
     const file = await findDriveBackupFile();
     if(!file || !file.id){
+      mciDriveConflict = false;
       setDriveStatus('Sync auto · nenhum arquivo no Drive ainda (será criado ao salvar).');
       return;
     }
@@ -14133,44 +14168,26 @@ async function tryDrivePullOnEnter(){
     if(!res.ok) throw new Error('Falha ao ler backup do Drive');
     const parsed = await res.json();
     if(!parsed || !Array.isArray(parsed.transactions)) throw new Error('Backup do Drive inválido');
-    const cloudAt = parsed.exportedAt || file.modifiedTime || '';
-    let localExport = '';
-    try{ localExport = localStorage.getItem('lc-last-local-export') || ''; }catch(e){}
-    const localCount = (state.transactions||[]).length;
-    const cloudCount = parsed.transactions.length;
-    const cloudNewer = cloudAt && (!localExport || String(cloudAt) > String(localExport));
-    const localEmpty = localCount === 0 && cloudCount > 0;
-
-    if(localEmpty){
-      if(typeof applyImportedBackup === 'function') applyImportedBackup(parsed);
-      driveDirty = false;
-      setDriveStatus('Restaurado do Drive (aparelho sem dados) · '+cloudCount+' lanç.');
-      showToast('Dados restaurados do Google Drive.');
+    // Não decidir igualdade pelo número de registros nem por timestamp de exportação.
+    // Sem resolução de conflitos por registro, nunca substituir automaticamente.
+    const localSnapshot = JSON.stringify(compactStateForStorage(state));
+    const remoteSnapshot = JSON.stringify(compactStateForStorage(parsed));
+    if(localSnapshot !== remoteSnapshot){
+      mciDriveConflict = true;
+      setDriveStatus('Conflito Drive: versões diferentes. Envio automático suspenso; escolha manualmente qual backup restaurar.');
+      showToast('Drive e aparelho possuem dados diferentes. Sincronização automática suspensa.');
       return;
     }
-    if(cloudNewer && cloudCount !== localCount){
-      const msg = 'O Drive tem um backup mais recente ('+cloudCount+' lanç., '+String(cloudAt).slice(0,19).replace('T',' ')+'). Local tem '+localCount+' lanç. Restaurar do Drive?';
-      const doRestore = ()=>{
-        try{
-          if(typeof applyImportedBackup === 'function') applyImportedBackup(parsed);
-          driveDirty = false;
-          setDriveStatus('Restaurado do Drive · '+cloudCount+' lanç.');
-          showToast('Backup do Drive restaurado.');
-        }catch(e){ alert(e.message||e); }
-      };
-      if(typeof askConfirm === 'function') askConfirm('Backup no Drive mais novo', msg, doRestore);
-      else if(confirm(msg)) doRestore();
-      else setDriveStatus('Drive mais novo disponível · dados locais mantidos.');
-      return;
-    }
-    setDriveStatus('Sync auto · local em dia · '+new Date().toLocaleString('pt-BR'));
+    mciDriveConflict = false;
+    setDriveStatus('Sync auto · dados equivalentes · '+new Date().toLocaleString('pt-BR'));
   }catch(err){
     console.warn('tryDrivePullOnEnter', err);
     try{ setDriveStatus('Sync auto · falha ao verificar: '+(err.message||err)); }catch(e){}
   }
 }
 async function tryDriveSyncOnExit(reason){
-  if(!isDriveAutoEnabled()) return;
+  mciFlushPendingSave();
+  if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return;
   if(!driveDirty && reason !== 'manual') return;
   const token = driveAccessToken || loadDriveToken();
   if(!token) return;

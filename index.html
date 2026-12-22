@@ -3622,38 +3622,10 @@ async function loadState(){
 
 let saveTimer = null;
 
+// P04: nunca apagar fotos nem truncar notas silenciosamente.
+// Se o armazenamento ficar cheio, a gravação falha e o estado anterior permanece.
 function compactStateForStorage(src){
-  try{
-    const s = src || state;
-    const out = {
-      transactions: (s.transactions||[]).map(tx=>{
-        const c = Object.assign({}, tx);
-        // fotos base64 estouram a cota do navegador (~5MB)
-        if(c.photo && String(c.photo).length > 8000){
-          c.photo = '';
-          c.photoStripped = true;
-        }
-        // notas OCR gigantes: mantém só resumo curto na gravação local
-        if(c.notes && String(c.notes).length > 2000){
-          c.notes = String(c.notes).slice(0,2000)+'…';
-        }
-        return c;
-      }),
-      categories: s.categories,
-      categoryRules: s.categoryRules,
-      recurringTemplates: s.recurringTemplates,
-      settings: s.settings,
-      accountLimits: s.accountLimits,
-      accounts: s.accounts,
-      goals: s.goals,
-      debts: s.debts,
-      importPrefs: s.importPrefs,
-      transactionTypes: s.transactionTypes
-    };
-    return out;
-  }catch(e){
-    return src || state;
-  }
+  return src || state;
 }
 function persistStateNow(){
   mciAssertWritable();
@@ -3664,18 +3636,9 @@ function persistStateNow(){
       window.localStorage.setItem(STORAGE_KEY, payload);
       return true;
     }catch(e){
-      // tenta sem fotos nenhuma
-      try{
-        const stripped = compactStateForStorage(state);
-        stripped.transactions = (stripped.transactions||[]).map(tx=>{ const x=Object.assign({},tx); delete x.photo; return x; });
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripped));
-        showToast('Espaço cheio: salvei sem fotos dos cupons.');
-        return true;
-      }catch(e2){
-        console.error(e2);
-        showToast('Sem espaço no navegador (cota). Exporte backup JSON ou apague fotos antigas.');
-        return false;
-      }
+      console.error('P04: gravação integral falhou; nenhum anexo removido', e);
+      showToast('Armazenamento cheio. Nada foi descartado: exporte backup JSON completo e libere espaço.');
+      return false;
     }
   }
   return true;
@@ -12274,24 +12237,61 @@ async function gistSyncSmart(){
 }
 
 
-function applyImportedBackup(parsed){
-  // aceita backup aninhado { state: { transactions } } ou direto
-  if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)){
-    parsed = parsed.state;
-  }
-  if(parsed && !Array.isArray(parsed.transactions) && Array.isArray(parsed.data && parsed.data.transactions)){
-    parsed = parsed.data;
-  }
-  normalizeLoadedState(parsed);
-  // grava na hora (sem debounce) — senão fechar a aba perde os dados
+// P05: cópia de segurança local obrigatória, por perfil, antes de substituir dados.
+function mciValidateBackupForRestore(parsed){
+  if(!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.transactions))
+    throw new Error('Backup inválido: lista de lançamentos ausente.');
+  mciValidateStoredState(parsed);
+  return parsed;
+}
+function mciRecoveryKey(){ return activeStorageKey()+'::pre-restore'; }
+function mciPrepareRestore(){
+  if(STORAGE_MODE !== 'local') throw new Error('Restauração protegida disponível apenas no armazenamento local.');
+  const key = activeStorageKey();
+  // Snapshot do estado realmente persistido, não apenas do estado em memória.
+  const previous = localStorage.getItem(key);
+  if(previous !== null) mciValidateStoredState(JSON.parse(previous));
+  const snapshot = JSON.stringify({createdAt:new Date().toISOString(), storageKey:key, previous});
   try{
-    clearTimeout(saveTimer);
-    STORAGE_KEY = activeStorageKey();
-    if(!persistStateNow()){
-      throw new Error('Sem espaço no navegador (cota excedida). Tente exportar/importar JSON ou limpar fotos de cupons.');
-    }
+    localStorage.setItem(mciRecoveryKey(), snapshot);
+    if(localStorage.getItem(mciRecoveryKey()) !== snapshot) throw new Error('Cópia de segurança não verificada.');
+  }catch(e){ throw new Error('Não foi possível guardar cópia de segurança antes da restauração. Libere espaço ou exporte os dados. '+e.message); }
+  return previous;
+}
+function mciRollbackRestore(previous){
+  const key = activeStorageKey();
+  if(previous === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, previous);
+  if(previous) normalizeLoadedState(JSON.parse(previous));
+}
+// Recuperação manual: executar mciRecoverPreRestore() no console após confirmar o perfil.
+function mciRecoverPreRestore(){
+  const raw = localStorage.getItem(mciRecoveryKey());
+  if(!raw) throw new Error('Nenhum ponto de recuperação encontrado.');
+  const item = JSON.parse(raw);
+  if(item.storageKey !== activeStorageKey()) throw new Error('Ponto de recuperação pertence a outro perfil.');
+  if(item.previous !== null) mciValidateStoredState(JSON.parse(item.previous));
+  if(!confirm('Restaurar o estado anterior? Os dados atuais serão substituídos.')) return false;
+  mciRollbackRestore(item.previous);
+  location.reload();
+  return true;
+}
+window.mciRecoverPreRestore = mciRecoverPreRestore;
+function applyImportedBackup(parsed){
+  // Compatibilidade com backups anteriores, diretos ou aninhados.
+  if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)) parsed = parsed.state;
+  if(parsed && !Array.isArray(parsed.transactions) && parsed.data && Array.isArray(parsed.data.transactions)) parsed = parsed.data;
+  mciValidateBackupForRestore(parsed);
+  const previous = mciPrepareRestore();
+  try{
+    clearTimeout(saveTimer); saveTimer = null;
+    normalizeLoadedState(parsed);
+    if(!persistStateNow()) throw new Error('Falha ao gravar backup restaurado; estado anterior será recuperado.');
+    const stored = localStorage.getItem(activeStorageKey());
+    if(!stored || !Array.isArray(JSON.parse(stored).transactions)) throw new Error('Verificação da gravação falhou.');
   }catch(e){
-    console.error('applyImportedBackup save', e);
+    try{ mciRollbackRestore(previous); }catch(rollbackError){ console.error('Falha crítica ao reverter restauração',rollbackError); }
+    console.error('Restauração cancelada',e);
     throw e;
   }
   try{ saveState(); }catch(e){}

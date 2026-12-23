@@ -12312,7 +12312,7 @@ function applyImportedBackup(parsed){
   if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)) parsed = parsed.state;
   if(parsed && !Array.isArray(parsed.transactions) && parsed.data && Array.isArray(parsed.data.transactions)) parsed = parsed.data;
   const report = mciValidateBackupForRestore(parsed);
-  if(!mciConfirmBackupRestore(report)) throw new Error("Restauração cancelada pelo usuário após conferência P06.");
+  if(!mciConfirmBackupRestore(report)) return false;
   const previous = mciPrepareRestore();
   try{
     clearTimeout(saveTimer); saveTimer = null;
@@ -12338,6 +12338,7 @@ function applyImportedBackup(parsed){
   try{ renderTypesList(); }catch(e){}
   try{ if(typeof renderDashConfig === 'function') renderDashConfig(); }catch(e){}
   try{ if(typeof goToView === 'function') goToView('transactions'); }catch(e){}
+  return true;
 }
 
 document.getElementById('export-backup-btn').addEventListener('click', ()=>{
@@ -13952,38 +13953,53 @@ async function driveListBackupsClick(){
     alert('Erro ao listar backups: '+(e.message||e));
   }
 }
+// Fluxo único de restauração Drive: download -> validação P06 -> confirmação -> proteção P05 -> resultado.
+let mciRestoreInProgress = false;
 async function restoreDriveBackupById(fileId, fileName){
+  if(mciRestoreInProgress){
+    try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
+    return;
+  }
+  mciRestoreInProgress = true;
+  const label = fileName || 'backup';
+  let phase = 'download';
+  let timeoutId = null;
   try{
-    if(typeof requirePro === 'function' && !requirePro('Backup no Google Drive')) return;
-    const label = fileName || 'backup';
-    const go = async ()=>{
-      setDriveStatus('Baixando '+label+'…');
-      await requestDriveAccess();
-      const res = await driveFetch('/files/'+encodeURIComponent(fileId)+'?alt=media');
-      if(!res.ok) throw new Error('Falha ao baixar o arquivo.');
-      const parsed = await res.json();
-      if(!parsed || !Array.isArray(parsed.transactions)) throw new Error('Arquivo do Drive não parece um backup válido.');
-      if(typeof applyImportedBackup === 'function') applyImportedBackup(parsed);
-      else {
-        normalizeLoadedState(parsed);
-        saveState();
-        try{ fillCategorySelects(); }catch(e){}
-        try{ fillAccountSuggestions(); }catch(e){}
-        try{ renderDashboard(); }catch(e){}
-        try{ renderTransactions(true); }catch(e){}
-      }
-      mciDriveConflict = false;
-      saveDriveFileId(fileId);
-      setDriveStatus('Restaurado · '+label+' · '+parsed.transactions.length+' lanç. · '+new Date().toLocaleString('pt-BR'));
-      showToast('Backup restaurado: '+label);
-    };
-    const msg = 'Substituir os dados atuais deste perfil pelo backup\n“'+label+'”?\n\nEsta ação não se desfaz.';
-    if(typeof askConfirm === 'function') askConfirm('Restaurar do Drive', msg, go);
-    else if(confirm(msg)) await go();
+    if(typeof requirePro === 'function' && !requirePro('Backup no Google Drive')){
+      setDriveStatus('Restauração não iniciada.'); return;
+    }
+    if(!fileId) throw new Error('Identificador do backup ausente.');
+    setDriveStatus('Conectando ao Google Drive…');
+    await requestDriveAccess();
+    setDriveStatus('Baixando '+label+'…');
+    const controller = new AbortController();
+    timeoutId = setTimeout(()=>controller.abort(), 45000);
+    const res = await driveFetch('/files/'+encodeURIComponent(fileId)+'?alt=media', {signal:controller.signal});
+    if(!res.ok) throw new Error('Falha HTTP '+res.status+' ao baixar o backup.');
+    const parsed = await res.json();
+    clearTimeout(timeoutId); timeoutId = null;
+    phase = 'validação';
+    setDriveStatus('Validando backup '+label+'…');
+    // A validação e a confirmação são feitas somente em applyImportedBackup.
+    // A função retorna false se o usuário cancelar.
+    const restored = applyImportedBackup(parsed);
+    if(restored === false){
+      setDriveStatus('Restauração cancelada. Dados locais preservados.');
+      return;
+    }
+    phase = 'conclusão';
+    mciDriveConflict = false;
+    saveDriveFileId(fileId);
+    setDriveStatus('Restauração concluída: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR'));
+    showToast('Backup restaurado com sucesso: '+label);
   }catch(e){
-    console.error(e);
-    setDriveStatus('Falha: '+(e.message||e));
-    alert('Erro ao restaurar: '+(e.message||e));
+    console.error('Falha na restauração Drive ('+phase+')', e);
+    const detail = e && e.name === 'AbortError' ? 'Tempo limite de 45 segundos ao baixar o arquivo.' : (e.message||String(e));
+    setDriveStatus('Restauração não concluída ('+phase+'): '+detail);
+    alert('Não foi possível concluir a restauração.\nEtapa: '+phase+'\n'+detail+'\nOs dados anteriores devem ser conferidos antes de tentar novamente.');
+  }finally{
+    if(timeoutId !== null) clearTimeout(timeoutId);
+    mciRestoreInProgress = false;
   }
 }
 /** Arquivo deste aparelho (não lista/sobrescreve outros dispositivos). */

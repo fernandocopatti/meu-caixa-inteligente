@@ -12325,7 +12325,6 @@ function applyImportedBackup(parsed){
     console.error('Restauração cancelada',e);
     throw e;
   }
-  try{ saveState(); }catch(e){}
   try{ clearTransactionFilters({render:false}); }catch(e){}
   try{ document.getElementById('type-toggle').innerHTML = typeToggleHTML('despesa'); }catch(e){}
   try{ fillCategorySelects(); }catch(e){}
@@ -13790,6 +13789,7 @@ function markDriveDirty(){
 }
 
 function setDriveStatus(msg){
+  if(mciRestoreInProgress && !String(msg).match(/^(Conectando ao Google Drive|Baixando |Validando backup|Restauração |Restaurado |Falha)/)) return;
   const el = document.getElementById('drive-status');
   if(el) el.textContent = msg;
 }
@@ -13955,6 +13955,11 @@ async function driveListBackupsClick(){
 }
 // Fluxo único de restauração Drive: download -> validação P06 -> confirmação -> proteção P05 -> resultado.
 let mciRestoreInProgress = false;
+let mciRestoreFinishedStatus = '';
+function mciTransactionSignature(items){
+  return JSON.stringify((items||[]).map(t=>JSON.stringify(t)).sort());
+}
+
 async function restoreDriveBackupById(fileId, fileName){
   if(mciRestoreInProgress){
     try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
@@ -13982,20 +13987,30 @@ async function restoreDriveBackupById(fileId, fileName){
     setDriveStatus('Validando backup '+label+'…');
     // A validação e a confirmação são feitas somente em applyImportedBackup.
     // A função retorna false se o usuário cancelar.
+    const expectedSignature = mciTransactionSignature(parsed.transactions);
     const restored = applyImportedBackup(parsed);
     if(restored === false){
       setDriveStatus('Restauração cancelada. Dados locais preservados.');
       return;
     }
+    phase = 'verificação';
+    const stored = JSON.parse(localStorage.getItem(activeStorageKey()) || 'null');
+    if(!stored || mciTransactionSignature(stored.transactions) !== expectedSignature ||
+       mciTransactionSignature(state.transactions) !== expectedSignature){
+      throw new Error('Lançamentos gravados não correspondem ao backup. Não foi possível confirmar a restauração.');
+    }
     phase = 'conclusão';
-    mciDriveConflict = false;
+    mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
+
     saveDriveFileId(fileId);
-    setDriveStatus('Restauração concluída: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR'));
+    mciRestoreFinishedStatus = 'Restauração verificada: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
+    setDriveStatus(mciRestoreFinishedStatus);
     showToast('Backup restaurado com sucesso: '+label);
   }catch(e){
     console.error('Falha na restauração Drive ('+phase+')', e);
     const detail = e && e.name === 'AbortError' ? 'Tempo limite de 45 segundos ao baixar o arquivo.' : (e.message||String(e));
-    setDriveStatus('Restauração não concluída ('+phase+'): '+detail);
+    mciRestoreFinishedStatus = 'Restauração não concluída ('+phase+'): '+detail;
+    setDriveStatus(mciRestoreFinishedStatus);
     alert('Não foi possível concluir a restauração.\nEtapa: '+phase+'\n'+detail+'\nOs dados anteriores devem ser conferidos antes de tentar novamente.');
   }finally{
     if(timeoutId !== null) clearTimeout(timeoutId);
@@ -14169,6 +14184,7 @@ async function enableDriveAutoClick(){
   }
 }
 async function tryDrivePush(reason){
+  if(mciRestoreInProgress) return false;
   if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return false;
   if(!driveDirty && reason !== 'manual' && reason !== 'enable') return false;
   const token = driveAccessToken || loadDriveToken();
@@ -14196,6 +14212,7 @@ async function tryDrivePush(reason){
   }
 }
 async function tryDrivePullOnEnter(){
+  if(mciRestoreInProgress) return;
   if(!isDriveAutoEnabled()) return;
   const token = driveAccessToken || loadDriveToken();
   if(!token){
@@ -14233,6 +14250,7 @@ async function tryDrivePullOnEnter(){
   }
 }
 async function tryDriveSyncOnExit(reason){
+  if(mciRestoreInProgress) return;
   mciFlushPendingSave();
   if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return;
   if(!driveDirty && reason !== 'manual') return;

@@ -12785,10 +12785,10 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-01-dupinfo';
+        const CACHE = 'mci-v2026-12-25-restore-fix';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
-          e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./']).catch(()=>{})));
+          e.waitUntil(Promise.resolve());
         });
         self.addEventListener('activate', (e)=>{
           e.waitUntil(
@@ -13935,7 +13935,9 @@ function renderDriveFilesList(files){
       '</div>';
     }).join('');
   el.querySelectorAll('[data-drive-restore-id]').forEach(btn=>{
-    btn.addEventListener('click', function(){
+    btn.addEventListener('click', function(ev){
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      if(mciRestoreInProgress) return;
       restoreDriveBackupById(btn.getAttribute('data-drive-restore-id'), btn.getAttribute('data-drive-restore-name')||'backup');
     });
   });
@@ -13955,17 +13957,20 @@ async function driveListBackupsClick(){
 }
 // Fluxo único de restauração Drive: download -> validação P06 -> confirmação -> proteção P05 -> resultado.
 let mciRestoreInProgress = false;
+let mciLastRestoreStart = 0;
 let mciRestoreFinishedStatus = '';
 function mciTransactionSignature(items){
   return JSON.stringify((items||[]).map(t=>JSON.stringify(t)).sort());
 }
 
 async function restoreDriveBackupById(fileId, fileName){
+  if(Date.now()-mciLastRestoreStart < 1800) return;
   if(mciRestoreInProgress){
     try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
     return;
   }
   mciRestoreInProgress = true;
+  mciLastRestoreStart = Date.now();
   const label = fileName || 'backup';
   let phase = 'download';
   let timeoutId = null;

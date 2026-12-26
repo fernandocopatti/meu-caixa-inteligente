@@ -2991,7 +2991,6 @@ document.addEventListener('click', function(ev){
     if(id==='m-duplicate'){ ev.preventDefault(); run('duplicateEditModalClick'); return; }
     if(id==='btn-drive-connect'){ ev.preventDefault(); run('driveConnectClick'); return; }
     if(id==='btn-drive-upload'){ ev.preventDefault(); run('driveUploadClick'); return; }
-    if(id==='btn-drive-download'){ ev.preventDefault(); run('driveDownloadClick'); return; }
     if(id==='cfg-save-closed-until' || act==='save-closed'){ ev.preventDefault(); run('saveClosedUntilClick'); return; }
     if(id==='cfg-clear-closed-until' || act==='clear-closed'){ ev.preventDefault(); run('clearClosedUntilClick'); return; }
     if(id==='reduction-save-btn' || act==='save-reduction'){ ev.preventDefault(); run('saveReductionClick'); return; }
@@ -3615,6 +3614,23 @@ async function loadState(){
       raw = window.localStorage.getItem(key);
     }
     if(raw != null && raw !== '') normalizeLoadedState(mciValidateStoredState(JSON.parse(raw)));
+    // A restauração só é considerada concluída depois de nova leitura em outra carga.
+    try{
+      const markerRaw = sessionStorage.getItem('mci::restore-pending-check');
+      if(markerRaw){
+        const marker = JSON.parse(markerRaw);
+        if(marker.key === key){
+          sessionStorage.removeItem('mci::restore-pending-check');
+          const actual = raw ? JSON.parse(raw) : null;
+          const ok = !!actual && mciTransactionSignature(actual.transactions) === marker.signature;
+          setTimeout(()=>{
+            try{ setDriveStatus(ok ? 'Restauração confirmada após recarregar: '+marker.label : 'ATENÇÃO: restauração não confirmada após recarregar. Preserve os dados e verifique o backup.'); }catch(e){}
+            if(!ok) alert('A restauração NÃO foi confirmada após recarregar. Não apague os dados atuais.');
+          },1200);
+        }
+      }
+    }catch(e){ console.warn('Verificação pós-restauração',e); }
+
     mciBlockedStorageKeys.delete(key);
   }catch(e){ mciLoadFailure(key,e); }
 }
@@ -12784,7 +12800,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-26-restore-diagnostic';
+        const CACHE = 'mci-v2026-12-26-verified-reload';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13973,6 +13989,7 @@ async function restoreDriveBackupById(fileId, fileName){
     try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
     return;
   }
+  if(driveSyncInFlight){ setDriveStatus('Aguarde a sincronização em andamento terminar antes de restaurar.'); return; }
   mciRestoreInProgress = true;
   const restoreOperation = ++mciRestoreOperationSeq;
   mciRestoreLog(restoreOperation, 'início');
@@ -14022,9 +14039,14 @@ async function restoreDriveBackupById(fileId, fileName){
     mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
 
     saveDriveFileId(fileId);
-    mciRestoreFinishedStatus = 'Restauração verificada: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
+    // Não exibir sucesso antes de recarregar e reler os dados persistidos.
+    try{
+      sessionStorage.setItem('mci::restore-pending-check', JSON.stringify({key:activeStorageKey(),signature:expectedSignature,label}));
+    }catch(e){ throw new Error('Não foi possível preparar verificação após recarregar: '+e.message); }
+    mciRestoreFinishedStatus = 'Dados gravados. Recarregando para verificar a restauração…';
     setDriveStatus(mciRestoreFinishedStatus);
-    showToast('Backup restaurado com sucesso: '+label);
+    setTimeout(()=>location.reload(),150);
+
   }catch(e){
     mciRestoreLog(restoreOperation, 'erro', {phase, error:String(e && e.message || e)});
     console.error('Falha na restauração Drive ('+phase+')', e);

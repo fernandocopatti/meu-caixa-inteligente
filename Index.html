@@ -2291,12 +2291,11 @@
               <button type="button" class="btn" id="btn-drive-connect" onclick="driveConnectClick()" style="padding:8px 14px;">Conectar Drive</button>
               <button type="button" class="btn secondary" id="btn-drive-sync-now" onclick="driveSyncNowClick()" style="padding:8px 14px;">Sincronizar agora</button>
               <button type="button" class="btn secondary" id="btn-drive-upload" onclick="driveUploadClick()" style="padding:8px 14px;">Salvar no Drive</button>
-              <button type="button" class="btn secondary" id="btn-drive-download" onclick="driveDownloadClick()" style="padding:8px 14px;">Restaurar do Drive</button>
-              <button type="button" class="btn secondary" id="btn-drive-list" onclick="driveListBackupsClick()" style="padding:8px 14px;">Ver backups</button>
+              <button type="button" class="btn secondary" id="btn-drive-list" onclick="driveListBackupsClick()" style="padding:8px 14px;">Escolher backup para restaurar</button>
             </div>
             <div id="drive-files-list" style="margin-top:12px;display:none;"></div>
             <p style="font-size:11.5px;color:var(--ink-faint);margin:10px 0 0;line-height:1.45;">
-              Cada aparelho salva um arquivo com o nome do dispositivo (ex.: <strong>Meu-Caixa-Inteligente-iPhone.json</strong>). Em <strong>Restaurar</strong> ou <strong>Ver backups</strong> você escolhe qual trazer.
+              Cada aparelho salva um arquivo com o nome do dispositivo (ex.: <strong>Meu-Caixa-Inteligente-iPhone.json</strong>). Toque em <strong>Escolher backup para restaurar</strong>, selecione o arquivo e confirme uma única vez.
             </p>
             <p style="font-size:11.5px;color:var(--ink-faint);margin:10px 0 0;line-height:1.45;">
               Em <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud Console</a>:
@@ -13970,7 +13969,6 @@ function mciTransactionSignature(items){
 }
 
 async function restoreDriveBackupById(fileId, fileName){
-  if(Date.now()-mciLastRestoreStart < 1800) return;
   if(mciRestoreInProgress){
     try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
     return;
@@ -14376,7 +14374,6 @@ window.dismissDriveAutoBanner = dismissDriveAutoBanner;
 function initDriveUI(){
   const connectBtn = document.getElementById('btn-drive-connect');
   const upBtn = document.getElementById('btn-drive-upload');
-  const downBtn = document.getElementById('btn-drive-download');
   const autoChk = document.getElementById('drive-auto-sync');
   if(autoChk){
     autoChk.checked = isDriveAutoEnabled();
@@ -14419,19 +14416,7 @@ function initDriveUI(){
     }
   });
 
-  downBtn.addEventListener('click', ()=>{
-    if(!requirePro('Backup no Google Drive')) return;
-    askConfirm('Restaurar do Drive', 'Isso substitui os dados atuais deste perfil pelos do arquivo no Google Drive. Continuar?', async ()=>{
-      try{
-        await downloadBackupFromDrive();
-        showToast('Dados restaurados do Drive.');
-      }catch(e){
-        console.error(e);
-        setDriveStatus('Falha: '+(e.message||e));
-        showToast('Erro ao restaurar do Drive.');
-      }
-    });
-  });
+  // Botão de restauração duplicado removido: usar apenas a lista de backups.
 
   if(loadDriveToken()){
     driveAccessToken = loadDriveToken();

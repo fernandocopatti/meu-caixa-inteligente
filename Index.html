@@ -12785,7 +12785,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-25-restore-fix';
+        const CACHE = 'mci-v2026-12-26-restore-diagnostic';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -12802,7 +12802,7 @@ function registerPWA(){
           // HTML sempre da rede (evita foto/OCR antigos em cache)
           const isDoc = req.mode === 'navigate' || (req.headers.get('accept')||'').includes('text/html');
           if(isDoc){
-            e.respondWith(fetch(req).catch(()=> caches.match(req).then(r=> r || caches.match('./'))));
+            e.respondWith(fetch(req).catch(()=> new Response('Sem conexão. Não foi possível carregar a versão atual do aplicativo.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));
             return;
           }
           e.respondWith(
@@ -13959,6 +13959,12 @@ async function driveListBackupsClick(){
 let mciRestoreInProgress = false;
 let mciLastRestoreStart = 0;
 let mciRestoreFinishedStatus = '';
+// Diagnóstico local sem tokens ou conteúdo financeiro. Consultar console do navegador.
+let mciRestoreOperationSeq = 0;
+function mciRestoreLog(operation, stage, extra){
+  try{ console.info('[MCI Restore]', {operation, stage, time:new Date().toISOString(), ...(extra||{})}); }catch(e){}
+}
+
 function mciTransactionSignature(items){
   return JSON.stringify((items||[]).map(t=>JSON.stringify(t)).sort());
 }
@@ -13970,6 +13976,8 @@ async function restoreDriveBackupById(fileId, fileName){
     return;
   }
   mciRestoreInProgress = true;
+  const restoreOperation = ++mciRestoreOperationSeq;
+  mciRestoreLog(restoreOperation, 'início');
   mciLastRestoreStart = Date.now();
   const label = fileName || 'backup';
   let phase = 'download';
@@ -13986,14 +13994,21 @@ async function restoreDriveBackupById(fileId, fileName){
     timeoutId = setTimeout(()=>controller.abort(), 45000);
     const res = await driveFetch('/files/'+encodeURIComponent(fileId)+'?alt=media', {signal:controller.signal});
     if(!res.ok) throw new Error('Falha HTTP '+res.status+' ao baixar o backup.');
-    const parsed = await res.json();
+    const downloaded = await res.json();
     clearTimeout(timeoutId); timeoutId = null;
+    // Mesmo formato aceito por applyImportedBackup: backups diretos ou aninhados.
+    const parsed = downloaded && !Array.isArray(downloaded.transactions) && downloaded.state && Array.isArray(downloaded.state.transactions)
+      ? downloaded.state : downloaded && !Array.isArray(downloaded.transactions) && downloaded.data && Array.isArray(downloaded.data.transactions)
+      ? downloaded.data : downloaded;
+    mciRestoreLog(restoreOperation, 'download concluído');
     phase = 'validação';
     setDriveStatus('Validando backup '+label+'…');
     // A validação e a confirmação são feitas somente em applyImportedBackup.
     // A função retorna false se o usuário cancelar.
     const expectedSignature = mciTransactionSignature(parsed.transactions);
+    mciRestoreLog(restoreOperation, 'validação e confirmação');
     const restored = applyImportedBackup(parsed);
+    mciRestoreLog(restoreOperation, restored === false ? 'cancelada' : 'gravada');
     if(restored === false){
       setDriveStatus('Restauração cancelada. Dados locais preservados.');
       return;
@@ -14005,6 +14020,7 @@ async function restoreDriveBackupById(fileId, fileName){
       throw new Error('Lançamentos gravados não correspondem ao backup. Não foi possível confirmar a restauração.');
     }
     phase = 'conclusão';
+    mciRestoreLog(restoreOperation, 'verificação concluída');
     mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
 
     saveDriveFileId(fileId);
@@ -14012,6 +14028,7 @@ async function restoreDriveBackupById(fileId, fileName){
     setDriveStatus(mciRestoreFinishedStatus);
     showToast('Backup restaurado com sucesso: '+label);
   }catch(e){
+    mciRestoreLog(restoreOperation, 'erro', {phase, error:String(e && e.message || e)});
     console.error('Falha na restauração Drive ('+phase+')', e);
     const detail = e && e.name === 'AbortError' ? 'Tempo limite de 45 segundos ao baixar o arquivo.' : (e.message||String(e));
     mciRestoreFinishedStatus = 'Restauração não concluída ('+phase+'): '+detail;
@@ -14020,6 +14037,7 @@ async function restoreDriveBackupById(fileId, fileName){
   }finally{
     if(timeoutId !== null) clearTimeout(timeoutId);
     mciRestoreInProgress = false;
+    mciRestoreLog(restoreOperation, 'fim');
   }
 }
 /** Arquivo deste aparelho (não lista/sobrescreve outros dispositivos). */

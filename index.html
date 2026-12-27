@@ -2991,7 +2991,6 @@ document.addEventListener('click', function(ev){
     if(id==='m-duplicate'){ ev.preventDefault(); run('duplicateEditModalClick'); return; }
     if(id==='btn-drive-connect'){ ev.preventDefault(); run('driveConnectClick'); return; }
     if(id==='btn-drive-upload'){ ev.preventDefault(); run('driveUploadClick'); return; }
-    if(id==='btn-drive-download'){ ev.preventDefault(); run('driveDownloadClick'); return; }
     if(id==='cfg-save-closed-until' || act==='save-closed'){ ev.preventDefault(); run('saveClosedUntilClick'); return; }
     if(id==='cfg-clear-closed-until' || act==='clear-closed'){ ev.preventDefault(); run('clearClosedUntilClick'); return; }
     if(id==='reduction-save-btn' || act==='save-reduction'){ ev.preventDefault(); run('saveReductionClick'); return; }
@@ -12274,17 +12273,60 @@ function mciConfirmBackupRestore(report){
   return confirm(text);
 }
 function mciRecoveryKey(){ return activeStorageKey()+'::pre-restore'; }
-function mciPrepareRestore(){
+// P07: ponto de recuperação fora do localStorage, validado por releitura.
+async function mciSaveRecoveryIndexedDB(){
+  if(STORAGE_MODE !== 'local') throw new Error('Este fluxo exige armazenamento local.');
+  const key=activeStorageKey(), previous=localStorage.getItem(key);
+  if(previous !== null) mciValidateStoredState(JSON.parse(previous));
+  if(!window.indexedDB) throw new Error('IndexedDB indisponível. Restauração bloqueada.');
+  const db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('mci-recovery-v1',1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('snapshots'))req.result.createObjectStore('snapshots');};
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('Falha ao abrir IndexedDB'));
+  });
+  const value={key,previous,createdAt:new Date().toISOString()};
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('snapshots','readwrite');
+      tx.objectStore('snapshots').put(value,key);
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('Falha ao gravar recuperação'));
+      tx.onabort=()=>reject(tx.error||new Error('Gravação da recuperação interrompida'));
+    });
+    const saved=await new Promise((resolve,reject)=>{
+      const tx=db.transaction('snapshots','readonly');
+      const req=tx.objectStore('snapshots').get(key);
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    if(!saved||saved.previous!==previous||saved.key!==key)throw new Error('Releitura do ponto de recuperação divergente.');
+    return previous;
+  }finally{db.close();}
+}
+// Recuperação manual a partir do IndexedDB, após conferir o perfil.
+window.mciRecoverIndexedDB=async function(){
+  const key=activeStorageKey();
+  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('mci-recovery-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+  let item;
+  try{item=await new Promise((resolve,reject)=>{const r=db.transaction('snapshots','readonly').objectStore('snapshots').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}finally{db.close();}
+  if(!item||item.key!==key)throw new Error('Nenhuma recuperação para este perfil.');
+  if(item.previous!==null)mciValidateStoredState(JSON.parse(item.previous));
+  if(!confirm('Recuperar os dados anteriores deste perfil?'))return false;
+  mciRollbackRestore(item.previous);location.reload();return true;
+};
+function mciPrepareRestore(recoveryInIndexedDB=false){
   if(STORAGE_MODE !== 'local') throw new Error('Restauração protegida disponível apenas no armazenamento local.');
   const key = activeStorageKey();
   // Snapshot do estado realmente persistido, não apenas do estado em memória.
   const previous = localStorage.getItem(key);
   if(previous !== null) mciValidateStoredState(JSON.parse(previous));
+  if(recoveryInIndexedDB) return previous;
   const snapshot = JSON.stringify({createdAt:new Date().toISOString(), storageKey:key, previous});
   try{
     localStorage.setItem(mciRecoveryKey(), snapshot);
     if(localStorage.getItem(mciRecoveryKey()) !== snapshot) throw new Error('Cópia de segurança não verificada.');
-  }catch(e){ throw new Error('Armazenamento local sem espaço para criar o ponto de recuperação. A restauração foi interrompida para proteger seus dados. Exporte um backup JSON independente e preserve-o antes de qualquer limpeza. Detalhe: '+e.message); }
+  }catch(e){ throw new Error('Não foi possível guardar cópia de segurança antes da restauração. Libere espaço ou exporte os dados. '+e.message); }
   return previous;
 }
 function mciRollbackRestore(previous){
@@ -12306,13 +12348,13 @@ function mciRecoverPreRestore(){
   return true;
 }
 window.mciRecoverPreRestore = mciRecoverPreRestore;
-function applyImportedBackup(parsed){
+function applyImportedBackup(parsed, options={}){
   // Compatibilidade com backups anteriores, diretos ou aninhados.
   if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)) parsed = parsed.state;
   if(parsed && !Array.isArray(parsed.transactions) && parsed.data && Array.isArray(parsed.data.transactions)) parsed = parsed.data;
   const report = mciValidateBackupForRestore(parsed);
-  if(!mciConfirmBackupRestore(report)) return false;
-  const previous = mciPrepareRestore();
+  if(!options.confirmed && !mciConfirmBackupRestore(report)) return false;
+  const previous = mciPrepareRestore(!!options.recoveryInIndexedDB);
   try{
     clearTimeout(saveTimer); saveTimer = null;
     normalizeLoadedState(parsed);
@@ -12784,7 +12826,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-26-restore-diagnostic';
+        const CACHE = 'mci-v2026-12-27-idb-recovery';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13788,7 +13830,7 @@ function markDriveDirty(){
 }
 
 function setDriveStatus(msg){
-  // Mostrar erros e todas as etapas; não manter status antigo de download.
+  // Mostrar todas as etapas, inclusive erros e confirmação do ponto de recuperação.
   const el = document.getElementById('drive-status');
   if(el) el.textContent = msg;
 }
@@ -14005,7 +14047,15 @@ async function restoreDriveBackupById(fileId, fileName){
     // A função retorna false se o usuário cancelar.
     const expectedSignature = mciTransactionSignature(parsed.transactions);
     mciRestoreLog(restoreOperation, 'validação e confirmação');
-    const restored = applyImportedBackup(parsed);
+    const report=mciValidateBackupForRestore(parsed);
+    if(!mciConfirmBackupRestore(report)){
+      setDriveStatus('Restauração cancelada. Dados locais preservados.');return;
+    }
+    phase='ponto de recuperação';
+    setDriveStatus('Guardando recuperação em armazenamento separado…');
+    await mciSaveRecoveryIndexedDB();
+    phase='gravação';
+    const restored = applyImportedBackup(parsed,{confirmed:true,recoveryInIndexedDB:true});
     mciRestoreLog(restoreOperation, restored === false ? 'cancelada' : 'gravada');
     if(restored === false){
       setDriveStatus('Restauração cancelada. Dados locais preservados.');
@@ -14022,9 +14072,9 @@ async function restoreDriveBackupById(fileId, fileName){
     mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
 
     saveDriveFileId(fileId);
-    mciRestoreFinishedStatus = 'Restauração verificada: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
+    mciRestoreFinishedStatus = 'Gravação verificada nesta sessão: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
     setDriveStatus(mciRestoreFinishedStatus);
-    showToast('Backup restaurado com sucesso: '+label);
+    showToast('Dados gravados. Recarregue para conferir os lançamentos.');
   }catch(e){
     mciRestoreLog(restoreOperation, 'erro', {phase, error:String(e && e.message || e)});
     console.error('Falha na restauração Drive ('+phase+')', e);

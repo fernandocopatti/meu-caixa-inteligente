@@ -2226,7 +2226,13 @@
       <div class="view-head">
         <h1 class="view-title">Configurações</h1>
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
-                <p style="font-size:11px;color:var(--ink-faint);font-family:var(--font-mono);margin-top:6px;">Versão do app: 2026-09-09-pro (assinatura + badge Pro)</p>
+                <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
+          <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.1 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.2</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-version-badge</strong></div>
+          <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
+        </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
           <div style="font-size:13px;font-weight:600;color:var(--ink);margin-bottom:8px;">Conta / perfil</div>
           <div id="auth-config-user" style="font-size:13px;color:var(--ink-dim);margin-bottom:10px;">Não identificado</div>
@@ -12826,7 +12832,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-27-idb-recovery';
+        const CACHE = 'mci-v2026-12-27-version-badge';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());

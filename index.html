@@ -2228,9 +2228,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.2 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.3</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-restore-verify-092</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.3 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.4</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-restore-diagnostics-093</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12832,7 +12832,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-27-restore-verify-092';
+        const CACHE = 'mci-v2026-12-27-restore-diagnostics-093';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -14084,9 +14084,17 @@ async function restoreDriveBackupById(fileId, fileName){
     }
     phase = 'verificação';
     const stored = JSON.parse(localStorage.getItem(activeStorageKey()) || 'null');
-    if(!stored || mciTransactionSignature(stored.transactions) !== expectedSignature ||
-       mciTransactionSignature(state.transactions) !== expectedSignature){
-      throw new Error('Lançamentos gravados não correspondem ao backup. Não foi possível confirmar a restauração.');
+    const diskSignature=stored && mciTransactionSignature(stored.transactions);
+    const memorySignature=mciTransactionSignature(state.transactions);
+    if(!stored || diskSignature !== expectedSignature || memorySignature !== expectedSignature){
+      const expectedCount=parsed.transactions.length;
+      const diskCount=stored && Array.isArray(stored.transactions) ? stored.transactions.length : -1;
+      const memoryCount=Array.isArray(state.transactions) ? state.transactions.length : -1;
+      const diskMatches=diskSignature === expectedSignature;
+      const memoryMatches=memorySignature === expectedSignature;
+      // Diagnóstico sem dados pessoais, valores ou IDs de lançamentos.
+      console.warn('[MCI restauração] comparação', {expectedCount,diskCount,memoryCount,diskMatches,memoryMatches});
+      throw new Error('Verificação divergente. Backup: '+expectedCount+' lançamento(s); armazenamento: '+diskCount+'; memória: '+memoryCount+'. Disco '+(diskMatches?'OK':'DIVERGENTE')+'; memória '+(memoryMatches?'OK':'DIVERGENTE')+'. Os dados podem ter sido gravados; confira antes de repetir.');
     }
     phase = 'conclusão';
     mciRestoreLog(restoreOperation, 'verificação concluída');

@@ -2226,7 +2226,13 @@
       <div class="view-head">
         <h1 class="view-title">Configurações</h1>
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
-                <p style="font-size:11px;color:var(--ink-faint);font-family:var(--font-mono);margin-top:6px;">Versão do app: 2026-09-09-pro (assinatura + badge Pro)</p>
+                <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
+          <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.4 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.5</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-restore-diagnostics-094</strong></div>
+          <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
+        </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
           <div style="font-size:13px;font-weight:600;color:var(--ink);margin-bottom:8px;">Conta / perfil</div>
           <div id="auth-config-user" style="font-size:13px;color:var(--ink-dim);margin-bottom:10px;">Não identificado</div>
@@ -2991,7 +2997,6 @@ document.addEventListener('click', function(ev){
     if(id==='m-duplicate'){ ev.preventDefault(); run('duplicateEditModalClick'); return; }
     if(id==='btn-drive-connect'){ ev.preventDefault(); run('driveConnectClick'); return; }
     if(id==='btn-drive-upload'){ ev.preventDefault(); run('driveUploadClick'); return; }
-    if(id==='btn-drive-download'){ ev.preventDefault(); run('driveDownloadClick'); return; }
     if(id==='cfg-save-closed-until' || act==='save-closed'){ ev.preventDefault(); run('saveClosedUntilClick'); return; }
     if(id==='cfg-clear-closed-until' || act==='clear-closed'){ ev.preventDefault(); run('clearClosedUntilClick'); return; }
     if(id==='reduction-save-btn' || act==='save-reduction'){ ev.preventDefault(); run('saveReductionClick'); return; }
@@ -12274,17 +12279,60 @@ function mciConfirmBackupRestore(report){
   return confirm(text);
 }
 function mciRecoveryKey(){ return activeStorageKey()+'::pre-restore'; }
-function mciPrepareRestore(){
+// P07: ponto de recuperação fora do localStorage, validado por releitura.
+async function mciSaveRecoveryIndexedDB(){
+  if(STORAGE_MODE !== 'local') throw new Error('Este fluxo exige armazenamento local.');
+  const key=activeStorageKey(), previous=localStorage.getItem(key);
+  if(previous !== null) mciValidateStoredState(JSON.parse(previous));
+  if(!window.indexedDB) throw new Error('IndexedDB indisponível. Restauração bloqueada.');
+  const db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('mci-recovery-v1',1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('snapshots'))req.result.createObjectStore('snapshots');};
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('Falha ao abrir IndexedDB'));
+  });
+  const value={key,previous,createdAt:new Date().toISOString()};
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('snapshots','readwrite');
+      tx.objectStore('snapshots').put(value,key);
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('Falha ao gravar recuperação'));
+      tx.onabort=()=>reject(tx.error||new Error('Gravação da recuperação interrompida'));
+    });
+    const saved=await new Promise((resolve,reject)=>{
+      const tx=db.transaction('snapshots','readonly');
+      const req=tx.objectStore('snapshots').get(key);
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    if(!saved||saved.previous!==previous||saved.key!==key)throw new Error('Releitura do ponto de recuperação divergente.');
+    return previous;
+  }finally{db.close();}
+}
+// Recuperação manual a partir do IndexedDB, após conferir o perfil.
+window.mciRecoverIndexedDB=async function(){
+  const key=activeStorageKey();
+  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('mci-recovery-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+  let item;
+  try{item=await new Promise((resolve,reject)=>{const r=db.transaction('snapshots','readonly').objectStore('snapshots').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}finally{db.close();}
+  if(!item||item.key!==key)throw new Error('Nenhuma recuperação para este perfil.');
+  if(item.previous!==null)mciValidateStoredState(JSON.parse(item.previous));
+  if(!confirm('Recuperar os dados anteriores deste perfil?'))return false;
+  mciRollbackRestore(item.previous);location.reload();return true;
+};
+function mciPrepareRestore(recoveryInIndexedDB=false){
   if(STORAGE_MODE !== 'local') throw new Error('Restauração protegida disponível apenas no armazenamento local.');
   const key = activeStorageKey();
   // Snapshot do estado realmente persistido, não apenas do estado em memória.
   const previous = localStorage.getItem(key);
   if(previous !== null) mciValidateStoredState(JSON.parse(previous));
+  if(recoveryInIndexedDB) return previous;
   const snapshot = JSON.stringify({createdAt:new Date().toISOString(), storageKey:key, previous});
   try{
     localStorage.setItem(mciRecoveryKey(), snapshot);
     if(localStorage.getItem(mciRecoveryKey()) !== snapshot) throw new Error('Cópia de segurança não verificada.');
-  }catch(e){ throw new Error('Armazenamento local sem espaço para criar o ponto de recuperação. A restauração foi interrompida para proteger seus dados. Exporte um backup JSON independente e preserve-o antes de qualquer limpeza. Detalhe: '+e.message); }
+  }catch(e){ throw new Error('Não foi possível guardar cópia de segurança antes da restauração. Libere espaço ou exporte os dados. '+e.message); }
   return previous;
 }
 function mciRollbackRestore(previous){
@@ -12306,13 +12354,13 @@ function mciRecoverPreRestore(){
   return true;
 }
 window.mciRecoverPreRestore = mciRecoverPreRestore;
-function applyImportedBackup(parsed){
+function applyImportedBackup(parsed, options={}){
   // Compatibilidade com backups anteriores, diretos ou aninhados.
   if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)) parsed = parsed.state;
   if(parsed && !Array.isArray(parsed.transactions) && parsed.data && Array.isArray(parsed.data.transactions)) parsed = parsed.data;
   const report = mciValidateBackupForRestore(parsed);
-  if(!mciConfirmBackupRestore(report)) return false;
-  const previous = mciPrepareRestore();
+  if(!options.confirmed && !mciConfirmBackupRestore(report)) return false;
+  const previous = mciPrepareRestore(!!options.recoveryInIndexedDB);
   try{
     clearTimeout(saveTimer); saveTimer = null;
     normalizeLoadedState(parsed);
@@ -12784,7 +12832,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-26-restore-diagnostic';
+        const CACHE = 'mci-v2026-12-27-restore-diagnostics-094';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13788,7 +13836,7 @@ function markDriveDirty(){
 }
 
 function setDriveStatus(msg){
-  // Mostrar erros e todas as etapas; não manter status antigo de download.
+  // Mostrar todas as etapas, inclusive erros e confirmação do ponto de recuperação.
   const el = document.getElementById('drive-status');
   if(el) el.textContent = msg;
 }
@@ -13965,7 +14013,22 @@ function mciRestoreLog(operation, stage, extra){
 }
 
 function mciTransactionSignature(items){
-  return JSON.stringify((items||[]).map(t=>JSON.stringify(t)).sort());
+  // Mesma normalização de lançamentos aplicada por normalizeLoadedState.
+  // Ordena as chaves para evitar falsos erros por ordem de propriedades JSON.
+  function stable(value){
+    if(Array.isArray(value)) return value.map(stable);
+    if(value && typeof value === 'object'){
+      const result={};
+      Object.keys(value).sort().forEach(k=>{result[k]=stable(value[k]);});
+      return result;
+    }
+    return value;
+  }
+  if(!Array.isArray(items)) return null;
+  return JSON.stringify(items.map(t=>{
+    if(!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Lançamento inválido na verificação.');
+    return JSON.stringify(stable({...t, type:t.type || 'despesa'}));
+  }).sort());
 }
 
 async function restoreDriveBackupById(fileId, fileName){
@@ -14005,7 +14068,15 @@ async function restoreDriveBackupById(fileId, fileName){
     // A função retorna false se o usuário cancelar.
     const expectedSignature = mciTransactionSignature(parsed.transactions);
     mciRestoreLog(restoreOperation, 'validação e confirmação');
-    const restored = applyImportedBackup(parsed);
+    const report=mciValidateBackupForRestore(parsed);
+    if(!mciConfirmBackupRestore(report)){
+      setDriveStatus('Restauração cancelada. Dados locais preservados.');return;
+    }
+    phase='ponto de recuperação';
+    setDriveStatus('Guardando recuperação em armazenamento separado…');
+    await mciSaveRecoveryIndexedDB();
+    phase='gravação';
+    const restored = applyImportedBackup(parsed,{confirmed:true,recoveryInIndexedDB:true});
     mciRestoreLog(restoreOperation, restored === false ? 'cancelada' : 'gravada');
     if(restored === false){
       setDriveStatus('Restauração cancelada. Dados locais preservados.');
@@ -14013,18 +14084,46 @@ async function restoreDriveBackupById(fileId, fileName){
     }
     phase = 'verificação';
     const stored = JSON.parse(localStorage.getItem(activeStorageKey()) || 'null');
-    if(!stored || mciTransactionSignature(stored.transactions) !== expectedSignature ||
-       mciTransactionSignature(state.transactions) !== expectedSignature){
-      throw new Error('Lançamentos gravados não correspondem ao backup. Não foi possível confirmar a restauração.');
+    const diskSignature=stored && mciTransactionSignature(stored.transactions);
+    const memorySignature=mciTransactionSignature(state.transactions);
+    if(!stored || diskSignature !== expectedSignature || memorySignature !== expectedSignature){
+      const expectedCount=parsed.transactions.length;
+      const diskCount=stored && Array.isArray(stored.transactions) ? stored.transactions.length : -1;
+      const memoryCount=Array.isArray(state.transactions) ? state.transactions.length : -1;
+      // Encontrar a primeira diferença sem mostrar valores financeiros ou dados pessoais.
+      const describeDifference=(actual)=>{
+        if(!Array.isArray(actual)) return 'lista de lançamentos ausente';
+        const expected=parsed.transactions.map(t=>({...t,type:t.type||'despesa'}));
+        const byId=new Map();
+        actual.forEach((t,i)=>{if(t&&t.id!=null)byId.set(String(t.id),{t,i});});
+        const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k)=>(a[k]=x[k],a),{}):x);
+        for(let i=0;i<expected.length;i++){
+          const e=expected[i];
+          const entry=e.id!=null?byId.get(String(e.id)):null;
+          const a=entry?entry.t:actual[i];
+          if(!a)return 'lançamento ausente na posição '+(i+1);
+          const keys=[...new Set([...Object.keys(e),...Object.keys(a)])].sort();
+          const different=keys.filter(k=>canonical(e[k])!==canonical(a[k]));
+          if(different.length)return 'posição '+(i+1)+', campos: '+different.slice(0,6).join(', ');
+        }
+        return 'diferença de estrutura/ordem não identificada';
+      };
+      const diskDifference=describeDifference(stored&&stored.transactions);
+      const memoryDifference=describeDifference(state.transactions);
+      const diskMatches=diskSignature === expectedSignature;
+      const memoryMatches=memorySignature === expectedSignature;
+      // Diagnóstico sem dados pessoais, valores ou IDs de lançamentos.
+      console.warn('[MCI restauração] comparação', {expectedCount,diskCount,memoryCount,diskMatches,memoryMatches,diskDifference,memoryDifference});
+      throw new Error('Verificação divergente. Backup: '+expectedCount+' lançamento(s); armazenamento: '+diskCount+'; memória: '+memoryCount+'. Disco '+(diskMatches?'OK':'DIVERGENTE')+'; memória '+(memoryMatches?'OK':'DIVERGENTE')+'. Diferença no disco: '+diskDifference+'. Diferença na memória: '+memoryDifference+'. Confira os dados antes de repetir.');
     }
     phase = 'conclusão';
     mciRestoreLog(restoreOperation, 'verificação concluída');
     mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
 
     saveDriveFileId(fileId);
-    mciRestoreFinishedStatus = 'Restauração verificada: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
+    mciRestoreFinishedStatus = 'Gravação verificada nesta sessão: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
     setDriveStatus(mciRestoreFinishedStatus);
-    showToast('Backup restaurado com sucesso: '+label);
+    showToast('Dados gravados. Recarregue para conferir os lançamentos.');
   }catch(e){
     mciRestoreLog(restoreOperation, 'erro', {phase, error:String(e && e.message || e)});
     console.error('Falha na restauração Drive ('+phase+')', e);

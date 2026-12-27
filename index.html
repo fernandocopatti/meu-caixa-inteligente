@@ -2291,12 +2291,11 @@
               <button type="button" class="btn" id="btn-drive-connect" onclick="driveConnectClick()" style="padding:8px 14px;">Conectar Drive</button>
               <button type="button" class="btn secondary" id="btn-drive-sync-now" onclick="driveSyncNowClick()" style="padding:8px 14px;">Sincronizar agora</button>
               <button type="button" class="btn secondary" id="btn-drive-upload" onclick="driveUploadClick()" style="padding:8px 14px;">Salvar no Drive</button>
-              <button type="button" class="btn secondary" id="btn-drive-download" onclick="driveDownloadClick()" style="padding:8px 14px;">Restaurar do Drive</button>
-              <button type="button" class="btn secondary" id="btn-drive-list" onclick="driveListBackupsClick()" style="padding:8px 14px;">Ver backups</button>
+              <button type="button" class="btn secondary" id="btn-drive-list" onclick="driveListBackupsClick()" style="padding:8px 14px;">Escolher backup para restaurar</button>
             </div>
             <div id="drive-files-list" style="margin-top:12px;display:none;"></div>
             <p style="font-size:11.5px;color:var(--ink-faint);margin:10px 0 0;line-height:1.45;">
-              Cada aparelho salva um arquivo com o nome do dispositivo (ex.: <strong>Meu-Caixa-Inteligente-iPhone.json</strong>). Em <strong>Restaurar</strong> ou <strong>Ver backups</strong> você escolhe qual trazer.
+              Cada aparelho salva um arquivo com o nome do dispositivo (ex.: <strong>Meu-Caixa-Inteligente-iPhone.json</strong>). Toque em <strong>Escolher backup para restaurar</strong>, selecione o arquivo e confirme uma única vez.
             </p>
             <p style="font-size:11.5px;color:var(--ink-faint);margin:10px 0 0;line-height:1.45;">
               Em <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud Console</a>:
@@ -12238,11 +12237,41 @@ async function gistSyncSmart(){
 
 
 // P05: cópia de segurança local obrigatória, por perfil, antes de substituir dados.
+// P06: verificação de formato, registros, duplicidade e compatibilidade.
 function mciValidateBackupForRestore(parsed){
-  if(!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.transactions))
-    throw new Error('Backup inválido: lista de lançamentos ausente.');
   mciValidateStoredState(parsed);
-  return parsed;
+  const errors=[], warnings=[], ids=new Set();
+  const version = parsed.version == null ? 'legado' : parsed.version;
+  if(parsed.version != null && (!Number.isInteger(parsed.version) || parsed.version < 1 || parsed.version > 2))
+    errors.push('Versão de backup não suportada: '+String(version));
+  if(parsed.app && parsed.app !== 'Meu Caixa Inteligente') errors.push('Backup pertence a outro aplicativo.');
+  if(parsed.version == null) warnings.push('Backup legado sem versão identificada.');
+  if(parsed.categories == null) warnings.push('Categorias ausentes; serão utilizadas categorias padrão.');
+  parsed.transactions.forEach((tx,i)=>{
+    const label='Lançamento '+(i+1);
+    if(!tx || typeof tx !== 'object' || Array.isArray(tx)){errors.push(label+': estrutura inválida');return;}
+    if(tx.id != null && String(tx.id).trim()){
+      const id=String(tx.id);
+      if(ids.has(id)) errors.push(label+': ID duplicado ('+id.slice(0,40)+')');
+      ids.add(id);
+    }else warnings.push(label+': sem identificador único.');
+    if(tx.amount != null && (typeof tx.amount !== 'number' || !Number.isFinite(tx.amount)))
+      errors.push(label+': valor financeiro inválido.');
+    if(tx.date != null && tx.date !== ''){
+      const d=String(tx.date), m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+      if(!m || !Number.isFinite(Date.parse(d+'T12:00:00Z')) || new Date(d+'T12:00:00Z').toISOString().slice(0,10)!==d)
+        errors.push(label+': data inválida ('+d.slice(0,30)+').');
+    }
+  });
+  if(errors.length) throw new Error('P06: backup rejeitado. '+errors.slice(0,6).join(' | ')+(errors.length>6?' | Outros '+(errors.length-6)+' erros.':''));
+  return {version, count:parsed.transactions.length, warnings};
+}
+function mciConfirmBackupRestore(report){
+  const text='P06 - Conferência antes da restauração\n\n'+
+    'Versão: '+report.version+'\nLançamentos: '+report.count+'\n'+
+    (report.warnings.length?'Avisos ('+report.warnings.length+'):\n'+report.warnings.slice(0,5).join('\n')+'\n':'Nenhuma inconsistência detectada.\n')+
+    '\nOs dados atuais serão substituídos, com ponto de recuperação P05. Continuar?';
+  return confirm(text);
 }
 function mciRecoveryKey(){ return activeStorageKey()+'::pre-restore'; }
 function mciPrepareRestore(){
@@ -12281,7 +12310,8 @@ function applyImportedBackup(parsed){
   // Compatibilidade com backups anteriores, diretos ou aninhados.
   if(parsed && !Array.isArray(parsed.transactions) && parsed.state && Array.isArray(parsed.state.transactions)) parsed = parsed.state;
   if(parsed && !Array.isArray(parsed.transactions) && parsed.data && Array.isArray(parsed.data.transactions)) parsed = parsed.data;
-  mciValidateBackupForRestore(parsed);
+  const report = mciValidateBackupForRestore(parsed);
+  if(!mciConfirmBackupRestore(report)) return false;
   const previous = mciPrepareRestore();
   try{
     clearTimeout(saveTimer); saveTimer = null;
@@ -12294,7 +12324,6 @@ function applyImportedBackup(parsed){
     console.error('Restauração cancelada',e);
     throw e;
   }
-  try{ saveState(); }catch(e){}
   try{ clearTransactionFilters({render:false}); }catch(e){}
   try{ document.getElementById('type-toggle').innerHTML = typeToggleHTML('despesa'); }catch(e){}
   try{ fillCategorySelects(); }catch(e){}
@@ -12307,6 +12336,7 @@ function applyImportedBackup(parsed){
   try{ renderTypesList(); }catch(e){}
   try{ if(typeof renderDashConfig === 'function') renderDashConfig(); }catch(e){}
   try{ if(typeof goToView === 'function') goToView('transactions'); }catch(e){}
+  return true;
 }
 
 document.getElementById('export-backup-btn').addEventListener('click', ()=>{
@@ -12754,10 +12784,10 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-01-dupinfo';
+        const CACHE = 'mci-v2026-12-26-restore-diagnostic';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
-          e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./']).catch(()=>{})));
+          e.waitUntil(Promise.resolve());
         });
         self.addEventListener('activate', (e)=>{
           e.waitUntil(
@@ -12771,7 +12801,7 @@ function registerPWA(){
           // HTML sempre da rede (evita foto/OCR antigos em cache)
           const isDoc = req.mode === 'navigate' || (req.headers.get('accept')||'').includes('text/html');
           if(isDoc){
-            e.respondWith(fetch(req).catch(()=> caches.match(req).then(r=> r || caches.match('./'))));
+            e.respondWith(fetch(req).catch(()=> new Response('Sem conexão. Não foi possível carregar a versão atual do aplicativo.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));
             return;
           }
           e.respondWith(
@@ -13758,6 +13788,8 @@ function markDriveDirty(){
 }
 
 function setDriveStatus(msg){
+  // Mostrar também conclusão, erros e diagnóstico durante a operação.
+  // Não esconder atualizações por um filtro de prefixos incompleto.
   const el = document.getElementById('drive-status');
   if(el) el.textContent = msg;
 }
@@ -13903,7 +13935,9 @@ function renderDriveFilesList(files){
       '</div>';
     }).join('');
   el.querySelectorAll('[data-drive-restore-id]').forEach(btn=>{
-    btn.addEventListener('click', function(){
+    btn.addEventListener('click', function(ev){
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      if(mciRestoreInProgress) return;
       restoreDriveBackupById(btn.getAttribute('data-drive-restore-id'), btn.getAttribute('data-drive-restore-name')||'backup');
     });
   });
@@ -13921,38 +13955,88 @@ async function driveListBackupsClick(){
     alert('Erro ao listar backups: '+(e.message||e));
   }
 }
+// Fluxo único de restauração Drive: download -> validação P06 -> confirmação -> proteção P05 -> resultado.
+let mciRestoreInProgress = false;
+let mciLastRestoreStart = 0;
+let mciRestoreFinishedStatus = '';
+// Diagnóstico local sem tokens ou conteúdo financeiro. Consultar console do navegador.
+let mciRestoreOperationSeq = 0;
+function mciRestoreLog(operation, stage, extra){
+  try{ console.info('[MCI Restore]', {operation, stage, time:new Date().toISOString(), ...(extra||{})}); }catch(e){}
+}
+
+function mciTransactionSignature(items){
+  return JSON.stringify((items||[]).map(t=>JSON.stringify(t)).sort());
+}
+
 async function restoreDriveBackupById(fileId, fileName){
+  if(mciRestoreInProgress){
+    try{ showToast('Uma restauração já está em andamento.'); }catch(e){}
+    return;
+  }
+  mciRestoreInProgress = true;
+  const restoreOperation = ++mciRestoreOperationSeq;
+  mciRestoreLog(restoreOperation, 'início');
+  mciLastRestoreStart = Date.now();
+  const label = fileName || 'backup';
+  let phase = 'download';
+  let timeoutId = null;
   try{
-    if(typeof requirePro === 'function' && !requirePro('Backup no Google Drive')) return;
-    const label = fileName || 'backup';
-    const go = async ()=>{
-      setDriveStatus('Baixando '+label+'…');
-      await requestDriveAccess();
-      const res = await driveFetch('/files/'+encodeURIComponent(fileId)+'?alt=media');
-      if(!res.ok) throw new Error('Falha ao baixar o arquivo.');
-      const parsed = await res.json();
-      if(!parsed || !Array.isArray(parsed.transactions)) throw new Error('Arquivo do Drive não parece um backup válido.');
-      if(typeof applyImportedBackup === 'function') applyImportedBackup(parsed);
-      else {
-        normalizeLoadedState(parsed);
-        saveState();
-        try{ fillCategorySelects(); }catch(e){}
-        try{ fillAccountSuggestions(); }catch(e){}
-        try{ renderDashboard(); }catch(e){}
-        try{ renderTransactions(true); }catch(e){}
-      }
-      mciDriveConflict = false;
-      saveDriveFileId(fileId);
-      setDriveStatus('Restaurado · '+label+' · '+parsed.transactions.length+' lanç. · '+new Date().toLocaleString('pt-BR'));
-      showToast('Backup restaurado: '+label);
-    };
-    const msg = 'Substituir os dados atuais deste perfil pelo backup\n“'+label+'”?\n\nEsta ação não se desfaz.';
-    if(typeof askConfirm === 'function') askConfirm('Restaurar do Drive', msg, go);
-    else if(confirm(msg)) await go();
+    if(typeof requirePro === 'function' && !requirePro('Backup no Google Drive')){
+      setDriveStatus('Restauração não iniciada.'); return;
+    }
+    if(!fileId) throw new Error('Identificador do backup ausente.');
+    setDriveStatus('Conectando ao Google Drive…');
+    await requestDriveAccess();
+    setDriveStatus('Baixando '+label+'…');
+    const controller = new AbortController();
+    timeoutId = setTimeout(()=>controller.abort(), 45000);
+    const res = await driveFetch('/files/'+encodeURIComponent(fileId)+'?alt=media', {signal:controller.signal});
+    if(!res.ok) throw new Error('Falha HTTP '+res.status+' ao baixar o backup.');
+    const downloaded = await res.json();
+    clearTimeout(timeoutId); timeoutId = null;
+    // Mesmo formato aceito por applyImportedBackup: backups diretos ou aninhados.
+    const parsed = downloaded && !Array.isArray(downloaded.transactions) && downloaded.state && Array.isArray(downloaded.state.transactions)
+      ? downloaded.state : downloaded && !Array.isArray(downloaded.transactions) && downloaded.data && Array.isArray(downloaded.data.transactions)
+      ? downloaded.data : downloaded;
+    mciRestoreLog(restoreOperation, 'download concluído');
+    phase = 'validação';
+    setDriveStatus('Validando backup '+label+'…');
+    // A validação e a confirmação são feitas somente em applyImportedBackup.
+    // A função retorna false se o usuário cancelar.
+    const expectedSignature = mciTransactionSignature(parsed.transactions);
+    mciRestoreLog(restoreOperation, 'validação e confirmação');
+    const restored = applyImportedBackup(parsed);
+    mciRestoreLog(restoreOperation, restored === false ? 'cancelada' : 'gravada');
+    if(restored === false){
+      setDriveStatus('Restauração cancelada. Dados locais preservados.');
+      return;
+    }
+    phase = 'verificação';
+    const stored = JSON.parse(localStorage.getItem(activeStorageKey()) || 'null');
+    if(!stored || mciTransactionSignature(stored.transactions) !== expectedSignature ||
+       mciTransactionSignature(state.transactions) !== expectedSignature){
+      throw new Error('Lançamentos gravados não correspondem ao backup. Não foi possível confirmar a restauração.');
+    }
+    phase = 'conclusão';
+    mciRestoreLog(restoreOperation, 'verificação concluída');
+    mciDriveConflict = true; // Evita reenvio automático do estado restaurado sem nova conferência.
+
+    saveDriveFileId(fileId);
+    mciRestoreFinishedStatus = 'Restauração verificada: '+label+' · '+parsed.transactions.length+' lançamentos · '+new Date().toLocaleString('pt-BR');
+    setDriveStatus(mciRestoreFinishedStatus);
+    showToast('Backup restaurado com sucesso: '+label);
   }catch(e){
-    console.error(e);
-    setDriveStatus('Falha: '+(e.message||e));
-    alert('Erro ao restaurar: '+(e.message||e));
+    mciRestoreLog(restoreOperation, 'erro', {phase, error:String(e && e.message || e)});
+    console.error('Falha na restauração Drive ('+phase+')', e);
+    const detail = e && e.name === 'AbortError' ? 'Tempo limite de 45 segundos ao baixar o arquivo.' : (e.message||String(e));
+    mciRestoreFinishedStatus = 'Restauração não concluída ('+phase+'): '+detail;
+    setDriveStatus(mciRestoreFinishedStatus);
+    alert('Não foi possível concluir a restauração.\nEtapa: '+phase+'\n'+detail+'\nOs dados anteriores devem ser conferidos antes de tentar novamente.');
+  }finally{
+    if(timeoutId !== null) clearTimeout(timeoutId);
+    mciRestoreInProgress = false;
+    mciRestoreLog(restoreOperation, 'fim');
   }
 }
 /** Arquivo deste aparelho (não lista/sobrescreve outros dispositivos). */
@@ -14122,6 +14206,7 @@ async function enableDriveAutoClick(){
   }
 }
 async function tryDrivePush(reason){
+  if(mciRestoreInProgress) return false;
   if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return false;
   if(!driveDirty && reason !== 'manual' && reason !== 'enable') return false;
   const token = driveAccessToken || loadDriveToken();
@@ -14149,6 +14234,7 @@ async function tryDrivePush(reason){
   }
 }
 async function tryDrivePullOnEnter(){
+  if(mciRestoreInProgress) return;
   if(!isDriveAutoEnabled()) return;
   const token = driveAccessToken || loadDriveToken();
   if(!token){
@@ -14186,6 +14272,7 @@ async function tryDrivePullOnEnter(){
   }
 }
 async function tryDriveSyncOnExit(reason){
+  if(mciRestoreInProgress) return;
   mciFlushPendingSave();
   if(!isDriveAutoEnabled() || mciDriveConflict || mciBlockedStorageKeys.has(activeStorageKey())) return;
   if(!driveDirty && reason !== 'manual') return;
@@ -14288,7 +14375,6 @@ window.dismissDriveAutoBanner = dismissDriveAutoBanner;
 function initDriveUI(){
   const connectBtn = document.getElementById('btn-drive-connect');
   const upBtn = document.getElementById('btn-drive-upload');
-  const downBtn = document.getElementById('btn-drive-download');
   const autoChk = document.getElementById('drive-auto-sync');
   if(autoChk){
     autoChk.checked = isDriveAutoEnabled();
@@ -14331,19 +14417,7 @@ function initDriveUI(){
     }
   });
 
-  downBtn.addEventListener('click', ()=>{
-    if(!requirePro('Backup no Google Drive')) return;
-    askConfirm('Restaurar do Drive', 'Isso substitui os dados atuais deste perfil pelos do arquivo no Google Drive. Continuar?', async ()=>{
-      try{
-        await downloadBackupFromDrive();
-        showToast('Dados restaurados do Drive.');
-      }catch(e){
-        console.error(e);
-        setDriveStatus('Falha: '+(e.message||e));
-        showToast('Erro ao restaurar do Drive.');
-      }
-    });
-  });
+  // Botão de restauração duplicado removido: usar apenas a lista de backups.
 
   if(loadDriveToken()){
     driveAccessToken = loadDriveToken();

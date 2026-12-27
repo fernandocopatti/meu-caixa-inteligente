@@ -2228,9 +2228,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.4 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.5</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-restore-diagnostics-094</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.5 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.6</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-restore-emptyfields-095</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12832,7 +12832,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-27-restore-diagnostics-094';
+        const CACHE = 'mci-v2026-12-27-restore-emptyfields-095';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -14027,7 +14027,13 @@ function mciTransactionSignature(items){
   if(!Array.isArray(items)) return null;
   return JSON.stringify(items.map(t=>{
     if(!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Lançamento inválido na verificação.');
-    return JSON.stringify(stable({...t, type:t.type || 'despesa'}));
+    const normalized={...t, type:t.type || 'despesa'};
+    // Campos opcionais vazios são equivalentes quando ausentes ou nulos.
+    // Arrays com conteúdo continuam sendo comparados integralmente.
+    for(const field of ['items','tags']){
+      if(normalized[field] == null || (Array.isArray(normalized[field]) && normalized[field].length===0)) delete normalized[field];
+    }
+    return JSON.stringify(stable(normalized));
   }).sort());
 }
 

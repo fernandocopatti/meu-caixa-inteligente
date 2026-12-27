@@ -12284,7 +12284,7 @@ function mciPrepareRestore(){
   try{
     localStorage.setItem(mciRecoveryKey(), snapshot);
     if(localStorage.getItem(mciRecoveryKey()) !== snapshot) throw new Error('Cópia de segurança não verificada.');
-  }catch(e){ throw new Error('Não foi possível guardar cópia de segurança antes da restauração. Libere espaço ou exporte os dados. '+e.message); }
+  }catch(e){ throw new Error('Armazenamento local sem espaço para criar o ponto de recuperação. A restauração foi interrompida para proteger seus dados. Exporte um backup JSON independente e preserve-o antes de qualquer limpeza. Detalhe: '+e.message); }
   return previous;
 }
 function mciRollbackRestore(previous){
@@ -13788,8 +13788,7 @@ function markDriveDirty(){
 }
 
 function setDriveStatus(msg){
-  // Mostrar também conclusão, erros e diagnóstico durante a operação.
-  // Não esconder atualizações por um filtro de prefixos incompleto.
+  // Mostrar erros e todas as etapas; não manter status antigo de download.
   const el = document.getElementById('drive-status');
   if(el) el.textContent = msg;
 }

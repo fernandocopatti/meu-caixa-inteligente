@@ -1295,6 +1295,68 @@
     }
   }
 
+
+/* B1 v0.10.0: refinamento visual isolado. Sem alterar lógica ou identificadores. */
+:root{
+  --bg:#10191d;--surface:#19262b;--surface-2:#213137;--surface-3:#2b3d43;
+  --ink:#f2f5f1;--ink-dim:#b7c6c4;--ink-faint:#91a4a3;
+  --line:#34494d;--accent:#64d1bb;--accent-dim:#3c9d8e;
+  --radius:16px;
+}
+#view-dashboard .dash-home-hero{padding:0 2px 6px;}
+#view-dashboard .dash-home-intro{margin-bottom:18px;}
+#view-dashboard .dash-home-intro h1,
+#view-dashboard .dash-home-intro h2{letter-spacing:-.035em;line-height:1.16;}
+#view-dashboard .dash-home-card{
+  border:1px solid rgba(143,208,197,.22);
+  border-radius:20px;
+  box-shadow:0 14px 32px rgba(0,0,0,.16);
+  background:linear-gradient(145deg,#22383b 0%,#1b2b30 72%,#1a292e 100%);
+  transition:border-color .18s ease,transform .18s ease;
+}
+#view-dashboard .dash-home-card .hc-label{letter-spacing:.025em;color:#c4d6d2;}
+#view-dashboard .dash-home-card .hc-value{font-variant-numeric:tabular-nums;letter-spacing:-.035em;}
+#view-dashboard .dash-home-card .hc-badge{border-radius:999px;}
+#view-dashboard .dash-home-cta{
+  border-radius:17px;
+  background:linear-gradient(120deg,#62cbb7,#8ae0c9);
+  color:#0d2928;
+  box-shadow:0 8px 22px rgba(50,155,137,.20);
+  min-height:56px;
+}
+#view-dashboard .dash-home-cta:focus-visible,
+#view-dashboard button:focus-visible,
+.bottom-nav-btn:focus-visible{outline:3px solid #e4c979;outline-offset:3px;}
+#view-dashboard .dash-quick-row{gap:10px;}
+#view-dashboard .dash-quick-cell{
+  border-radius:16px;
+  background:linear-gradient(160deg,#223238,#1c2b30);
+  border:1px solid rgba(144,193,186,.16);
+  padding:14px 11px;
+}
+#view-dashboard .dash-quick-cell .qc-val{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+#view-dashboard .stat-card{
+  border-radius:17px;
+  border:1px solid rgba(144,193,186,.18);
+  box-shadow:0 8px 22px rgba(0,0,0,.10);
+}
+#view-dashboard .dash-toolbar{
+  border-radius:17px;
+  border:1px solid rgba(144,193,186,.20);
+}
+#view-dashboard .dash-section-label{letter-spacing:.035em;}
+.bottom-nav{background:rgba(18,30,34,.97);border-top:1px solid #34494d;}
+.bottom-nav-btn{border-radius:16px;transition:background .16s ease,color .16s ease;}
+.bottom-nav-btn.active{background:rgba(100,209,187,.16);color:#82e4d0;}
+@media(max-width:600px){
+  #view-dashboard .dash-home-card{border-radius:18px;}
+  #view-dashboard .dash-quick-cell{padding:12px 9px;min-width:0;}
+  #view-dashboard .dash-quick-cell .qc-val{font-size:clamp(12px,3.5vw,18px);}
+  #view-dashboard .dash-home-cta{min-height:58px;}
+}
+@media(prefers-reduced-motion:reduce){
+  #view-dashboard .dash-home-card,.bottom-nav-btn{transition:none;}
+}
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -2228,9 +2290,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.9.6 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-27.7</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-27-grammar-096</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.0 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.1</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-visual-b1-0100</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12832,7 +12894,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-27-grammar-096';
+        const CACHE = 'mci-v2026-12-28-visual-b1-0100';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());

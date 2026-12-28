@@ -1358,35 +1358,21 @@
   #view-dashboard .dash-home-card,.bottom-nav-btn{transition:none;}
 }
 
-/* B3: refinamento da lista de lançamentos, somente apresentação. */
-#view-transactions .card{border-radius:18px;border-color:rgba(144,193,186,.22);}
-#view-transactions .filter-bar{gap:12px;align-items:end;}
-#view-transactions .field label{color:#b9cbc7;letter-spacing:.035em;}
-#view-transactions input,#view-transactions select{
-  border-radius:11px;border-color:#3b5355;background:#1d3035;color:#f2f5f1;
+/* Ajuste desktop: aproveitamento da largura, sem alterar regras financeiras. */
+@media (min-width: 1100px) {
+  body main { max-width: none; width: 100%; min-width: 0; padding: 28px clamp(24px, 2.5vw, 56px) 64px; }
+  #view-dashboard .dash-home-hero {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:16px; align-items:stretch;
+  }
+  #view-dashboard .dash-home-intro { grid-column:1/-1; }
+  #view-dashboard .dash-home-card { min-width:0; margin:0; }
+  #view-dashboard .dash-home-cta { grid-column:1/-1; margin:0; }
+  #view-dashboard .dash-cols { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+  #view-dashboard .dash-cols > * { min-width:0; }
 }
-#view-transactions input:focus-visible,#view-transactions select:focus-visible,
-#view-transactions button:focus-visible{outline:3px solid #e4c979;outline-offset:2px;}
-#view-transactions .btn{border-radius:12px;}
-#view-transactions .ledger-row,#view-transactions .transaction-row{
-  border-radius:12px;transition:background-color .15s ease;
-}
-#view-transactions .ledger-row:hover,#view-transactions .transaction-row:hover{
-  background:rgba(100,209,187,.065);
-}
-#view-transactions .ledger-amount,#view-transactions .transaction-amount{
-  font-variant-numeric:tabular-nums;
-}
-@media(min-width:881px){
-  #view-transactions .card{padding:22px 26px;}
-  #view-transactions .filter-bar{gap:14px;}
-}
-@media(max-width:880px){
-  #view-transactions .filter-bar{gap:9px;}
-  #view-transactions .btn{min-height:40px;}
-}
-@media(prefers-reduced-motion:reduce){
-  #view-transactions .ledger-row,#view-transactions .transaction-row{transition:none;}
+@media (min-width: 1600px) {
+  #view-dashboard .dash-home-hero { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -2321,9 +2307,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.3 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.4</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-list-b3-0103</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.0 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.1</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-visual-b1-0100</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12925,7 +12911,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-28-list-b3-0103';
+        const CACHE = 'mci-v2026-12-28-visual-b1-0100';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());

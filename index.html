@@ -1374,6 +1374,59 @@
 @media (min-width: 1600px) {
   #view-dashboard .dash-home-hero { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Modernizacao visual de graficos e relatorios; sem alterar calculos. */
+#charts-row { gap:20px; align-items:stretch; }
+#charts-row > .card,
+#card-purchases-chart-card,
+#cat-trend-card,
+#report-card {
+  border:1px solid var(--line);
+  border-radius:20px;
+  background:linear-gradient(155deg,var(--surface),var(--surface-2));
+  box-shadow:0 8px 28px rgba(0,0,0,.12);
+}
+#charts-row > .card { min-width:0; display:flex; flex-direction:column; }
+#charts-row .panel-title,
+#card-purchases-chart-card .panel-title,
+#report-card .panel-title {
+  font-size:clamp(16px,1.2vw,20px); line-height:1.35;
+  padding-bottom:12px; margin-bottom:18px;
+  border-bottom:1px solid var(--line);
+}
+#charts-row .chart-wrap { flex:1; min-height:260px; height:280px; }
+#cats-chart-wrap { height:280px !important; min-height:280px; }
+#trend-chart-wrap { height:300px; }
+#card-purchases-chart-wrap { height:300px !important; }
+#cat-trend-chart-wrap { height:260px !important; }
+#charts-row canvas, #card-purchases-chart-card canvas,
+#cat-trend-chart-wrap canvas { max-width:100%; }
+#cat-legend { margin-top:16px; line-height:1.65; }
+#report-card .report-actions { gap:12px; margin-top:16px; }
+#report-card .report-actions .btn { min-height:42px; border-radius:11px; }
+#report-modal-body { max-width:100%; }
+#report-modal-body h2, #report-modal-body h3, #report-modal-body h4 {
+  color:var(--ink); letter-spacing:-.015em;
+}
+#report-modal-body .review-table-scroll { max-width:100%; overflow-x:auto; border-radius:12px; }
+#report-modal-body table { width:100%; border-collapse:collapse; }
+#report-modal-body th { color:var(--ink-dim); background:var(--surface-2); }
+#report-modal-body th, #report-modal-body td { padding:10px 12px; border-bottom:1px solid var(--line); }
+@media (min-width:1100px) {
+  #charts-row { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
+  #charts-row > .card { padding:26px; }
+  #trend-chart-wrap { height:330px; }
+  #cats-chart-wrap { height:330px !important; }
+  #card-purchases-chart-wrap { height:340px !important; }
+}
+@media (max-width:880px) {
+  #charts-row { grid-template-columns:1fr; }
+  #charts-row > .card { padding:18px; }
+  #charts-row .chart-wrap { min-height:240px; }
+  #trend-chart-wrap { height:260px; }
+  #cats-chart-wrap { height:260px !important; min-height:260px; }
+  #card-purchases-chart-wrap { height:260px !important; }
+}
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>

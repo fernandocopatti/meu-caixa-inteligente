@@ -1358,44 +1358,35 @@
   #view-dashboard .dash-home-card,.bottom-nav-btn{transition:none;}
 }
 
-/* B1 desktop: refinamento visual isolado, sem mudar o layout mobile. */
-@media (min-width:881px){
-  #app{width:100%;}
-  .spine{
-    width:240px;
-    background:linear-gradient(180deg,#132429 0%,#102026 100%);
-    border-right:1px solid rgba(129,211,194,.20);
-    box-shadow:6px 0 30px rgba(0,0,0,.12);
-  }
-  .spine .brand{padding:0 20px 20px;margin-bottom:16px;}
-  .spine-nav{padding:10px 12px;gap:6px;}
-  .spine-btn{min-height:45px;padding:12px 14px;border-radius:13px;color:#c0d0ce;}
-  .spine-btn:hover{background:rgba(100,209,187,.10);color:#f2f5f1;}
-  .spine-btn.active{background:linear-gradient(100deg,#145b5d,#17464c);color:#e0fff5;box-shadow:inset 3px 0 0 #64d1bb;}
-  .spine-btn.active .tab-num{color:#94e9d5;}
-  .spine-foot{padding:16px 20px 8px;line-height:1.6;}
-  main{max-width:1600px;padding:30px clamp(24px,3vw,54px) 72px;}
-  #view-dashboard .dash-home-hero{max-width:100%;}
-  #view-dashboard .dash-home-card{box-shadow:0 12px 32px rgba(0,0,0,.15);}
-  #view-dashboard .dash-quick-row{gap:14px;}
-  #view-dashboard .dash-quick-cell{padding:17px 16px;}
-  #view-dashboard .dash-cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;}
-  #view-dashboard .dash-cols>.card{min-width:0;border-radius:19px;border:1px solid rgba(144,193,186,.18);}
-  #view-dashboard .chart-wrap{max-width:100%;}
-  #view-dashboard .panel-title{letter-spacing:-.015em;}
-  #view-dashboard .stat-row{gap:14px;}
-  #view-dashboard .stat-card{min-width:0;}
-  #view-dashboard .stat-value{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
-  #view-dashboard .dash-toolbar{padding:14px 18px;}
-  .bottom-nav{display:none !important;}
+/* B3: refinamento da lista de lançamentos, somente apresentação. */
+#view-transactions .card{border-radius:18px;border-color:rgba(144,193,186,.22);}
+#view-transactions .filter-bar{gap:12px;align-items:end;}
+#view-transactions .field label{color:#b9cbc7;letter-spacing:.035em;}
+#view-transactions input,#view-transactions select{
+  border-radius:11px;border-color:#3b5355;background:#1d3035;color:#f2f5f1;
 }
-@media (min-width:881px) and (max-width:1180px){
-  .spine{width:210px;}
-  main{padding:24px 22px 64px;}
-  #view-dashboard .dash-cols{grid-template-columns:1fr 1fr;gap:14px;}
+#view-transactions input:focus-visible,#view-transactions select:focus-visible,
+#view-transactions button:focus-visible{outline:3px solid #e4c979;outline-offset:2px;}
+#view-transactions .btn{border-radius:12px;}
+#view-transactions .ledger-row,#view-transactions .transaction-row{
+  border-radius:12px;transition:background-color .15s ease;
 }
-@media (min-width:881px) and (max-width:1020px){
-  #view-dashboard .dash-cols{grid-template-columns:1fr;}
+#view-transactions .ledger-row:hover,#view-transactions .transaction-row:hover{
+  background:rgba(100,209,187,.065);
+}
+#view-transactions .ledger-amount,#view-transactions .transaction-amount{
+  font-variant-numeric:tabular-nums;
+}
+@media(min-width:881px){
+  #view-transactions .card{padding:22px 26px;}
+  #view-transactions .filter-bar{gap:14px;}
+}
+@media(max-width:880px){
+  #view-transactions .filter-bar{gap:9px;}
+  #view-transactions .btn{min-height:40px;}
+}
+@media(prefers-reduced-motion:reduce){
+  #view-transactions .ledger-row,#view-transactions .transaction-row{transition:none;}
 }
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -2330,9 +2321,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.1 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.2</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-desktop-b1-0101</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.3 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.4</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-list-b3-0103</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12934,7 +12925,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-28-desktop-b1-0101';
+        const CACHE = 'mci-v2026-12-28-list-b3-0103';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());

@@ -2383,9 +2383,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.5 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.1</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-security-0105</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.6 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.2</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-pinfix-0106</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -2413,7 +2413,7 @@
               </div>
             </div>
             <div class="btn-row" style="margin-top:10px;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn secondary" id="cfg-pin-save" onclick="saveAppPinClick()" style="padding:8px 14px;">Salvar PIN</button>
+              <button type="button" class="btn secondary" id="cfg-pin-save" style="padding:8px 14px;">Salvar PIN</button>
               <button type="button" class="btn ghost" id="cfg-pin-clear" onclick="clearAppPinClick()" style="padding:8px 14px;">Remover PIN</button>
             </div>
             <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);">
@@ -12996,7 +12996,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-29-security-0105';
+        const CACHE = 'mci-v2026-12-29-pinfix-0106';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -15288,32 +15288,40 @@ function gistSaveCredsClick(){
     if(t) setTimeout(()=>{ try{ testGistConnection(); }catch(e){} }, 300);
   }catch(e){ console.error(e); alert('Erro ao salvar Gist: '+(e.message||e)); }
 }
+let mciPinSaveBusy = false;
 function saveAppPinClick(){
+  if(mciPinSaveBusy) return;
+  mciPinSaveBusy = true;
+  const button = document.getElementById('cfg-pin-save');
+  if(button) button.disabled = true;
   try{
-    // força blur para o iOS gravar o valor do teclado
-    try{ if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); }catch(e){}
-    const dig = (s)=> String(s||'').replace(/\D/g,'');
     const elA = document.getElementById('cfg-pin-new');
     const elB = document.getElementById('cfg-pin-confirm');
-    // lê após um tick curto (sem prompt)
-    setTimeout(function(){
-      try{
-        let a = dig(elA && elA.value);
-        let b = dig(elB && elB.value);
-        if(a.length < 4 || a.length > 8){
-          alert('PIN deve ter 4 a 8 números.\nDigitado: '+a.length+' no 1º campo e '+b.length+' no 2º.\nToque fora do campo e depois em Salvar PIN.');
-          return;
-        }
-        if(a !== b){ alert('Os dois campos precisam ser iguais.'); return; }
-        setAppPin(a);
-        if(!hasAppPin()){ alert('Não consegui gravar o PIN neste aparelho.'); return; }
-        if(elA) elA.value='';
-        if(elB) elB.value='';
-        updatePinStatusUI();
-        showToast('PIN salvo ('+a.length+' dígitos).');
-      }catch(e){ console.error(e); alert('Erro ao salvar PIN: '+(e.message||e)); }
-    }, 30);
-  }catch(e){ console.error(e); alert('Erro ao salvar PIN: '+(e.message||e)); }
+    // Capture once, before clearing either field; avoids the second empty read on iOS.
+    const digits = value => String(value || '').replace(/\D/g,'');
+    const a = digits(elA && elA.value);
+    const b = digits(elB && elB.value);
+    if(a.length < 4 || a.length > 8 || b.length < 4 || b.length > 8){
+      alert('Informe um PIN de 4 a 8 numeros nos dois campos.');
+      return;
+    }
+    if(a !== b){ alert('Os dois campos precisam ser iguais.'); return; }
+    setAppPin(a);
+    if(!hasAppPin() || !checkAppPin(a)){
+      alert('Nao foi possivel confirmar a gravacao do PIN neste aparelho.');
+      return;
+    }
+    if(elA) elA.value = '';
+    if(elB) elB.value = '';
+    updatePinStatusUI();
+    showToast('PIN salvo ('+a.length+' digitos).');
+  }catch(e){
+    console.error('saveAppPinClick',e);
+    alert('Erro ao salvar PIN. Tente novamente.');
+  }finally{
+    mciPinSaveBusy = false;
+    if(button) button.disabled = false;
+  }
 }
 function clearAppPinClick(){
   try{

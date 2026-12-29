@@ -1358,21 +1358,44 @@
   #view-dashboard .dash-home-card,.bottom-nav-btn{transition:none;}
 }
 
-/* Ajuste desktop: aproveitamento da largura, sem alterar regras financeiras. */
-@media (min-width: 1100px) {
-  body main { max-width: none; width: 100%; min-width: 0; padding: 28px clamp(24px, 2.5vw, 56px) 64px; }
-  #view-dashboard .dash-home-hero {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:16px; align-items:stretch;
+/* B1 desktop: refinamento visual isolado, sem mudar o layout mobile. */
+@media (min-width:881px){
+  #app{width:100%;}
+  .spine{
+    width:240px;
+    background:linear-gradient(180deg,#132429 0%,#102026 100%);
+    border-right:1px solid rgba(129,211,194,.20);
+    box-shadow:6px 0 30px rgba(0,0,0,.12);
   }
-  #view-dashboard .dash-home-intro { grid-column:1/-1; }
-  #view-dashboard .dash-home-card { min-width:0; margin:0; }
-  #view-dashboard .dash-home-cta { grid-column:1/-1; margin:0; }
-  #view-dashboard .dash-cols { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
-  #view-dashboard .dash-cols > * { min-width:0; }
+  .spine .brand{padding:0 20px 20px;margin-bottom:16px;}
+  .spine-nav{padding:10px 12px;gap:6px;}
+  .spine-btn{min-height:45px;padding:12px 14px;border-radius:13px;color:#c0d0ce;}
+  .spine-btn:hover{background:rgba(100,209,187,.10);color:#f2f5f1;}
+  .spine-btn.active{background:linear-gradient(100deg,#145b5d,#17464c);color:#e0fff5;box-shadow:inset 3px 0 0 #64d1bb;}
+  .spine-btn.active .tab-num{color:#94e9d5;}
+  .spine-foot{padding:16px 20px 8px;line-height:1.6;}
+  main{max-width:1600px;padding:30px clamp(24px,3vw,54px) 72px;}
+  #view-dashboard .dash-home-hero{max-width:100%;}
+  #view-dashboard .dash-home-card{box-shadow:0 12px 32px rgba(0,0,0,.15);}
+  #view-dashboard .dash-quick-row{gap:14px;}
+  #view-dashboard .dash-quick-cell{padding:17px 16px;}
+  #view-dashboard .dash-cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;}
+  #view-dashboard .dash-cols>.card{min-width:0;border-radius:19px;border:1px solid rgba(144,193,186,.18);}
+  #view-dashboard .chart-wrap{max-width:100%;}
+  #view-dashboard .panel-title{letter-spacing:-.015em;}
+  #view-dashboard .stat-row{gap:14px;}
+  #view-dashboard .stat-card{min-width:0;}
+  #view-dashboard .stat-value{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+  #view-dashboard .dash-toolbar{padding:14px 18px;}
+  .bottom-nav{display:none !important;}
 }
-@media (min-width: 1600px) {
-  #view-dashboard .dash-home-hero { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width:881px) and (max-width:1180px){
+  .spine{width:210px;}
+  main{padding:24px 22px 64px;}
+  #view-dashboard .dash-cols{grid-template-columns:1fr 1fr;gap:14px;}
+}
+@media (min-width:881px) and (max-width:1020px){
+  #view-dashboard .dash-cols{grid-template-columns:1fr;}
 }
 
 /* Modernizacao visual de graficos e relatorios; sem alterar calculos. */
@@ -2360,9 +2383,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.0 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.1</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-visual-b1-0100</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.4 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.5</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-charts-0104</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -12964,7 +12987,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-28-visual-b1-0100';
+        const CACHE = 'mci-v2026-12-28-charts-0104';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());

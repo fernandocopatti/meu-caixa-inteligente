@@ -2383,9 +2383,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.4 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-28.5</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-28-charts-0104</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.5 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.1</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-security-0105</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -11943,8 +11943,17 @@ async function lsGetAsync(key){
   }catch(e){}
   return '';
 }
-function getGistToken(){ return (lsGet(GIST_TOKEN_KEY) || '').trim(); }
-function setGistToken(t){ lsSet(GIST_TOKEN_KEY, (t||'').trim()); }
+// Token Gist apenas na sessao: nao manter credencial persistente no navegador.
+function getGistToken(){
+  try{ return (sessionStorage.getItem(GIST_TOKEN_KEY)||'').trim(); }catch(e){ return ''; }
+}
+function setGistToken(t){
+  try{
+    if(t) sessionStorage.setItem(GIST_TOKEN_KEY,String(t).trim());
+    else sessionStorage.removeItem(GIST_TOKEN_KEY);
+    localStorage.removeItem(GIST_TOKEN_KEY);
+  }catch(e){ console.warn('Token Gist nao foi armazenado na sessao.'); }
+}
 function getGistId(){ return (lsGet(GIST_ID_KEY) || '').trim(); }
 function setGistId(id){ lsSet(GIST_ID_KEY, (id||'').trim()); }
 
@@ -12987,7 +12996,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-28-charts-0104';
+        const CACHE = 'mci-v2026-12-29-security-0105';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -14719,11 +14728,12 @@ async function continueInitAfterAuth(){
 async function init(){
   try{
     initAuthUI();
-    // recupera token Gist de Preferences se localStorage estiver vazio
+    // Apaga token Gist persistente antigo; requer nova entrada por sessao.
     try{
-      const gt = await lsGetAsync(GIST_TOKEN_KEY);
+      localStorage.removeItem(GIST_TOKEN_KEY);
+      const Pref = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Preferences;
+      if(Pref) await Pref.remove({key:GIST_TOKEN_KEY});
       const gi = await lsGetAsync(GIST_ID_KEY);
-      if(gt && !getGistToken()) setGistToken(gt);
       if(gi && !getGistId()) setGistId(gi);
     }catch(e){}
     let session = loadAuthSession();
@@ -15563,10 +15573,23 @@ function tryUnlockPin(){
       if(err){ err.style.display='block'; err.textContent='Digite o PIN (só números).'; }
       return;
     }
-    if(!checkAppPin(pin)){
-      if(err){ err.style.display='block'; err.textContent='PIN incorreto.'; }
+    // Limite de tentativas local, nao substitui autenticacao de servidor.
+    const now=Date.now();
+    const lockKey='mci-pin-lock-v1';
+    let lock={fails:0,until:0};
+    try{lock=JSON.parse(localStorage.getItem(lockKey)||'null')||lock;}catch(e){}
+    if(lock.until>now){
+      if(err){err.style.display='block';err.textContent='Aguarde '+Math.ceil((lock.until-now)/1000)+' segundos para tentar novamente.';}
       return;
     }
+    if(!checkAppPin(pin)){
+      lock.fails=(Number(lock.fails)||0)+1;
+      if(lock.fails>=5){lock.fails=0;lock.until=now+60000;}
+      try{localStorage.setItem(lockKey,JSON.stringify(lock));}catch(e){}
+      if(err){err.style.display='block';err.textContent=lock.until>now?'Muitas tentativas. Aguarde 60 segundos.':'PIN incorreto.';}
+      return;
+    }
+    try{localStorage.removeItem(lockKey);}catch(e){}
     hidePinUnlock();
     if(typeof window.__afterPinUnlock === 'function'){
       const fn = window.__afterPinUnlock;

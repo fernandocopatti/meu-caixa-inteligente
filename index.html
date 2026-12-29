@@ -1602,11 +1602,11 @@
         <p class="auth-sec-hint">PIN e biometria protegem a abertura do app neste aparelho. Dá para configurar depois em Configurações.</p>
         <div class="field" style="margin-bottom:8px;">
           <label>Criar PIN (4 a 8 dígitos)</label>
-          <input type="password" id="auth-signup-pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Opcional" autocomplete="new-password">
+          <input type="password" id="auth-signup-pin" data-lpignore="true" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Opcional" autocomplete="off">
         </div>
         <div class="field" style="margin-bottom:8px;">
           <label>Confirmar PIN</label>
-          <input type="password" id="auth-signup-pin2" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Repita o PIN" autocomplete="new-password">
+          <input type="password" id="auth-signup-pin2" data-lpignore="true" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Repita o PIN" autocomplete="off">
         </div>
         <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--ink-dim);cursor:pointer;">
           <input type="checkbox" id="auth-signup-bio" style="margin-top:2px;">
@@ -2383,9 +2383,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.7 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.2</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-pinsecure-0107</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.8 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.4</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-profiles-0108</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -3579,6 +3579,12 @@ function profileTypeLabel(type){
 }
 function switchAuthTab(which){
   const signup = which !== 'login';
+  if(signup){
+    for(const id of ['auth-signup-pin','auth-signup-pin2']){
+      const input=document.getElementById(id);
+      if(input){input.value='';input.defaultValue='';input.setAttribute('autocomplete','off');}
+    }
+  }
   const tabS = document.getElementById('auth-tab-signup');
   const tabL = document.getElementById('auth-tab-login');
   const panS = document.getElementById('auth-panel-signup');
@@ -12996,7 +13002,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-29-pinsecure-0107';
+        const CACHE = 'mci-v2026-12-29-profiles-0108';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13347,58 +13353,24 @@ function saveAuthSession(user){
 }
 /* PIN local (opcional) — não envia nada à nuvem */
 // APP_PIN_KEY já no topo
-// PIN local: PBKDF2-SHA-256 com salt aleatorio. Nao substitui autenticacao de servidor.
 function hashPin(pin){
-  // Somente compatibilidade com PINs legados, nunca usado para novos cadastros.
+  // hash simples (não é criptografia bancária; só evita PIN em texto puro)
   let h = 2166136261;
-  const text = 'mci:'+String(pin);
-  for(let i=0;i<text.length;i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const s = 'mci:'+String(pin);
+  for(let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return 'h'+(h>>>0).toString(16);
 }
-function pinToB64(bytes){ return btoa(String.fromCharCode.apply(null, Array.from(bytes))); }
-function pinFromB64(text){ return Uint8Array.from(atob(text), c=>c.charCodeAt(0)); }
-async function deriveAppPin(pin, salt, iterations){
-  if(!window.crypto || !crypto.subtle) throw new Error('Criptografia indisponivel neste navegador. Use HTTPS.');
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations,hash:'SHA-256'},key,256);
-  return new Uint8Array(bits);
-}
-function pinBytesEqual(a,b){
-  if(a.length!==b.length) return false;
-  let diff=0; for(let i=0;i<a.length;i++) diff |= a[i]^b[i];
-  return diff===0;
-}
 function hasAppPin(){ return !!lsGet(APP_PIN_KEY); }
-async function setAppPin(pin){
+function setAppPin(pin){
   const digits = String(pin||'').replace(/\D/g,'');
   if(!digits){ lsSet(APP_PIN_KEY, ''); return; }
-  if(digits.length<4 || digits.length>8) throw new Error('PIN deve ter de 4 a 8 digitos.');
-  const salt=crypto.getRandomValues(new Uint8Array(16));
-  const iterations=310000;
-  const derived=await deriveAppPin(digits,salt,iterations);
-  const record='pbkdf2-sha256$'+iterations+'$'+pinToB64(salt)+'$'+pinToB64(derived);
-  lsSet(APP_PIN_KEY,record);
-  if(lsGet(APP_PIN_KEY)!==record) throw new Error('PIN nao foi persistido.');
+  lsSet(APP_PIN_KEY, hashPin(digits));
 }
-async function checkAppPin(pin){
-  const saved=lsGet(APP_PIN_KEY);
+function checkAppPin(pin){
+  const saved = lsGet(APP_PIN_KEY);
   if(!saved) return true;
-  const digits=String(pin||'').replace(/\D/g,'');
-  if(saved.startsWith('pbkdf2-sha256$')){
-    const parts=saved.split('$');
-    if(parts.length!==4) return false;
-    const iterations=Number(parts[1]);
-    if(!Number.isInteger(iterations) || iterations<100000 || iterations>1000000) return false;
-    const expected=pinFromB64(parts[3]);
-    const actual=await deriveAppPin(digits,pinFromB64(parts[2]),iterations);
-    return pinBytesEqual(expected,actual);
-  }
-  // Migracao transparente somente apos PIN legado correto.
-  if(saved===hashPin(digits)){
-    try{ await setAppPin(digits); }catch(e){ console.warn('Migracao PIN adiada',e); }
-    return true;
-  }
-  return false;
+  const digits = String(pin||'').replace(/\D/g,'');
+  return saved === hashPin(digits);
 }
 function isStandalonePwa(){
   try{
@@ -14795,7 +14767,7 @@ async function init(){
         await continueInitAfterAuth();
       };
       let pinOn = false, bioOn = false;
-      try{ pinOn = hasAppPin(); }catch(e){}
+      try{ pinOn = !!(localStorage.getItem(APP_PIN_KEY)); }catch(e){}
       try{ bioOn = localStorage.getItem(BIOMETRIC_FLAG_KEY) === '1'; }catch(e){}
       if(pinOn || bioOn){
         window.__afterPinUnlock = finish;
@@ -14955,10 +14927,22 @@ function goToView(view){
 window.goToView = goToView;
 
 /* Login: funções globais (onclick no HTML) */
-async function authCreateProfile(){
+let mciCreatingProfile = false;
+function authCreateProfile(){
+  if(mciCreatingProfile) return;
+  mciCreatingProfile=true;
+  const createBtn=document.querySelector('#auth-panel-signup button[onclick*="authCreateProfile"]');
+  if(createBtn) createBtn.disabled=true;
   try{
     const name = ((document.getElementById('auth-new-profile-name')||{}).value || '').trim();
     if(!name){ showToast('Informe um nome para o perfil.'); alert('Informe um nome para o perfil.'); return; }
+    const norm = value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+    const existing = loadProfiles().find(profile=>norm(profile.name)===norm(name));
+    if(existing){
+      alert('Ja existe um perfil com esse nome neste aparelho. Use a aba Entrar e selecione o perfil existente. Nenhum perfil foi criado.');
+      switchAuthTab('login');
+      return;
+    }
     const typeEl = document.querySelector('input[name="auth-profile-type"]:checked');
     const type = typeEl ? typeEl.value : 'pessoal';
     const pin1 = ((document.getElementById('auth-signup-pin')||{}).value || '').replace(/\D/g,'');
@@ -14972,9 +14956,10 @@ async function authCreateProfile(){
       }
     }
     const p = createProfile(name, type);
+    for(const id of ['auth-signup-pin','auth-signup-pin2']){const input=document.getElementById(id);if(input)input.value='';}
     if(pin1){
       try{
-        if(typeof setAppPin === 'function') await setAppPin(pin1);
+        if(typeof setAppPin === 'function') setAppPin(pin1);
         else if(typeof hashPin === 'function'){
           localStorage.setItem(APP_PIN_KEY, hashPin(pin1));
         }
@@ -14997,6 +14982,9 @@ async function authCreateProfile(){
   }catch(err){
     console.error(err);
     alert('Erro ao criar perfil: '+(err.message||err));
+  }finally{
+    mciCreatingProfile=false;
+    if(createBtn) createBtn.disabled=false;
   }
 }
 function authContinueLocal(){
@@ -15323,7 +15311,7 @@ function gistSaveCredsClick(){
   }catch(e){ console.error(e); alert('Erro ao salvar Gist: '+(e.message||e)); }
 }
 let mciPinSaveBusy = false;
-async function saveAppPinClick(){
+function saveAppPinClick(){
   if(mciPinSaveBusy) return;
   mciPinSaveBusy = true;
   const button = document.getElementById('cfg-pin-save');
@@ -15340,8 +15328,8 @@ async function saveAppPinClick(){
       return;
     }
     if(a !== b){ alert('Os dois campos precisam ser iguais.'); return; }
-    await setAppPin(a);
-    if(!hasAppPin() || !(await checkAppPin(a))){
+    setAppPin(a);
+    if(!hasAppPin() || !checkAppPin(a)){
       alert('Nao foi possivel confirmar a gravacao do PIN neste aparelho.');
       return;
     }
@@ -15586,7 +15574,7 @@ function showPinUnlock(){
   const err = document.getElementById('pin-unlock-err');
   if(err){ err.style.display = 'none'; err.textContent = ''; }
   const bioBtn = document.getElementById('bio-unlock-btn');
-  const pinOn = (function(){ try{ return hasAppPin(); }catch(e){ return false; } })();
+  const pinOn = (function(){ try{ return !!(localStorage.getItem(APP_PIN_KEY)); }catch(e){ return false; } })();
   const bioOn = isBiometricEnabled();
   if(bioBtn){
     bioBtn.style.display = bioOn ? '' : 'none';
@@ -15607,7 +15595,7 @@ function hidePinUnlock(){
   const box = document.getElementById('pin-unlock');
   if(box) box.style.display = 'none';
 }
-async function tryUnlockPin(){
+function tryUnlockPin(){
   try{
     const pin = String(((document.getElementById('pin-unlock-input')||{}).value || '')).replace(/\D/g,'');
     const err = document.getElementById('pin-unlock-err');
@@ -15624,7 +15612,7 @@ async function tryUnlockPin(){
       if(err){err.style.display='block';err.textContent='Aguarde '+Math.ceil((lock.until-now)/1000)+' segundos para tentar novamente.';}
       return;
     }
-    if(!(await checkAppPin(pin))){
+    if(!checkAppPin(pin)){
       lock.fails=(Number(lock.fails)||0)+1;
       if(lock.fails>=5){lock.fails=0;lock.until=now+60000;}
       try{localStorage.setItem(lockKey,JSON.stringify(lock));}catch(e){}

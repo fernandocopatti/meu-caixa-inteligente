@@ -2404,9 +2404,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.11 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.7</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-accessmobile-0111</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.12 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-profilekeys-0112</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -3117,6 +3117,10 @@ var GIST_LAST_LOCAL_EXPORT_KEY = 'lc-last-local-export-at';
 var AUTH_SESSION_KEY = 'lc-auth-session';
 var AUTH_CLIENT_ID_KEY = 'lc-google-client-id';
 var APP_PIN_KEY = 'lc-app-pin-hash';
+var LEGACY_APP_PIN_KEY = APP_PIN_KEY;
+var LEGACY_BIO_FLAG_KEY = 'lc-bio-unlock';
+var LEGACY_BIO_CRED_KEY = 'lc-bio-cred';
+var mciSelectedProfileId = null;
 var BIOMETRIC_FLAG_KEY = 'lc-bio-unlock';
 var BIOMETRIC_CRED_KEY = 'lc-bio-cred';
 var PROFILES_KEY = 'lc-profiles';
@@ -3220,7 +3224,7 @@ document.addEventListener('click', function(ev){
     }
     if(id==='cfg-pin-clear'){
       ev.preventDefault();
-      try{ localStorage.removeItem(APP_PIN_KEY); alert('PIN removido.'); if(typeof window.updatePinStatusUI==='function') window.updatePinStatusUI(); }catch(err){}
+      try{ localStorage.removeItem(mciPinKey()); alert('PIN removido.'); if(typeof window.updatePinStatusUI==='function') window.updatePinStatusUI(); }catch(err){}
       return;
     }
   }catch(e){ console.error('config click bridge', e); }
@@ -3651,14 +3655,27 @@ function renderAuthProfilesList(){
       const id = row.getAttribute('data-profile-enter');
       const p = loadProfiles().find(x=> x.id === id);
       if(!p) return;
+      mciSelectedProfileId=p.id;
       const enterSelected = ()=>enterAppAs({ provider:'local', name:p.name, profileId:p.id });
-      // Never enter a protected profile before PIN/biometric verification.
-      if(hasAppPin() || isBiometricEnabled()){
-        window.__afterPinUnlock=enterSelected;
-        showPinUnlock();
-      }else{
-        enterSelected();
+      // Every local profile must have its own PIN. Never borrow another profile's biometrics.
+      if(!hasAppPin()){
+        const legacy=lsGet(LEGACY_APP_PIN_KEY);
+        if(legacy){
+          const previous=prompt('Para configurar este perfil, confirme primeiro o PIN antigo do aplicativo:');
+          if(previous===null || hashPin(String(previous).replace(/\D/g,''))!==legacy) return;
+        }
+        const chosen=prompt('Crie um PIN exclusivo de 4 a 8 numeros para o perfil '+p.name+':');
+        if(chosen===null) return;
+        const digits=String(chosen).replace(/\D/g,'');
+        if(digits.length<4 || digits.length>8){alert('PIN precisa ter 4 a 8 numeros.');return;}
+        const repeat=prompt('Confirme o novo PIN deste perfil:');
+        if(repeat===null || String(repeat).replace(/\D/g,'')!==digits){alert('PINs diferentes. Nenhum PIN foi criado.');return;}
+        setAppPin(digits);
+        if(!hasAppPin()){alert('Nao foi possivel salvar o PIN deste perfil.');return;}
+        alert('PIN do perfil configurado. Agora desbloqueie para entrar.');
       }
+      window.__afterPinUnlock=enterSelected;
+      showPinUnlock();
     });
   });
   el.querySelectorAll('[data-profile-del]').forEach(btn=>{
@@ -13030,7 +13047,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-29-accessmobile-0111';
+        const CACHE = 'mci-v2026-12-29-profilekeys-0112';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13388,14 +13405,18 @@ function hashPin(pin){
   for(let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return 'h'+(h>>>0).toString(16);
 }
-function hasAppPin(){ return !!lsGet(APP_PIN_KEY); }
+function mciProfileId(){return mciSelectedProfileId || (currentUser && currentUser.profileId) || null;}
+function mciPinKey(){const id=mciProfileId();return id ? LEGACY_APP_PIN_KEY+'::'+id : LEGACY_APP_PIN_KEY;}
+function mciBioFlagKey(){const id=mciProfileId();return id ? LEGACY_BIO_FLAG_KEY+'::'+id : LEGACY_BIO_FLAG_KEY;}
+function mciBioCredKey(){const id=mciProfileId();return id ? LEGACY_BIO_CRED_KEY+'::'+id : LEGACY_BIO_CRED_KEY;}
+function hasAppPin(){ return !!lsGet(mciPinKey()); }
 function setAppPin(pin){
   const digits = String(pin||'').replace(/\D/g,'');
-  if(!digits){ lsSet(APP_PIN_KEY, ''); return; }
-  lsSet(APP_PIN_KEY, hashPin(digits));
+  if(!digits){ lsSet(mciPinKey(), ''); return; }
+  lsSet(mciPinKey(), hashPin(digits));
 }
 function checkAppPin(pin){
-  const saved = lsGet(APP_PIN_KEY);
+  const saved = lsGet(mciPinKey());
   if(!saved) return true;
   const digits = String(pin||'').replace(/\D/g,'');
   return saved === hashPin(digits);
@@ -13471,6 +13492,7 @@ function updateAuthConfigUI(){
   }
 }
 async function enterAppAs(user){
+  mciSelectedProfileId=(user && user.profileId)||null;
   currentUser = user;
   if(user && user.provider === 'local' && user.profileId){
     try{ touchProfile(user.profileId); }catch(e){}
@@ -14790,9 +14812,13 @@ async function init(){
         setTimeout(renderGoogleButton, 500);
         await continueInitAfterAuth();
       };
-      let pinOn = false, bioOn = false;
-      try{ pinOn = !!(localStorage.getItem(APP_PIN_KEY)); }catch(e){}
-      try{ bioOn = localStorage.getItem(BIOMETRIC_FLAG_KEY) === '1'; }catch(e){}
+      mciSelectedProfileId=session.profileId || null;
+      if(session.provider==='local' && session.profileId && !hasAppPin()){
+        saveAuthSession(null);
+        showEntryScreen();
+        return;
+      }
+      let pinOn=hasAppPin(), bioOn=isBiometricEnabled();
       if(pinOn || bioOn){
         window.__afterPinUnlock = finish;
         hideAuthGate();
@@ -14979,7 +15005,9 @@ function authCreateProfile(){
         alert('Os PINs não coincidem.'); return;
       }
     }
+    if(!pin1){alert('Defina um PIN de 4 a 8 numeros para proteger este perfil.');return;}
     const p = createProfile(name, type);
+    mciSelectedProfileId=p.id;
     for(const id of ['auth-signup-pin','auth-signup-pin2']){const input=document.getElementById(id);if(input)input.value='';}
     if(pin1){
       try{
@@ -15372,7 +15400,7 @@ function updatePinStatusUI(){
   const el = document.getElementById('pin-status');
   if(el){
     let on = false;
-    try{ on = !!(localStorage.getItem(APP_PIN_KEY)); }catch(e){}
+    try{ on = !!(localStorage.getItem(mciPinKey())); }catch(e){}
     el.textContent = on
       ? 'PIN ativo neste navegador — ao reabrir esta URL deve pedir o código.'
       : 'Nenhum PIN gravado neste navegador. Após salvar, feche a aba e abra de novo (mesmo Safari/Chrome, sem aba anônima).';
@@ -15382,10 +15410,12 @@ function updatePinStatusUI(){
 
 /* ---------- Biometria (Face ID / digital) — web + Capacitor ---------- */
 function isBiometricEnabled(){
-  try{ return localStorage.getItem(BIOMETRIC_FLAG_KEY) === '1'; }catch(e){ return false; }
+  if(!mciProfileId()) return false;
+  try{return localStorage.getItem(mciBioFlagKey())==='1';}catch(e){return false;}
 }
 function setBiometricEnabled(on){
-  try{ localStorage.setItem(BIOMETRIC_FLAG_KEY, on ? '1' : '0'); }catch(e){}
+  if(!mciProfileId() || (on && !hasAppPin())) throw new Error('Configure primeiro o PIN exclusivo deste perfil.');
+  try{localStorage.setItem(mciBioFlagKey(),on?'1':'0');}catch(e){}
 }
 function getCapacitorBiometric(){
   try{
@@ -15450,11 +15480,11 @@ async function enrollWebBiometric(){
   });
   if(!cred) throw new Error('Não foi possível registrar a biometria.');
   const id = bufToB64(cred.rawId);
-  try{ localStorage.setItem(BIOMETRIC_CRED_KEY, id); }catch(e){}
+  try{ localStorage.setItem(mciBioCredKey(), id); }catch(e){}
   return id;
 }
 async function verifyWebBiometric(){
-  const credId = localStorage.getItem(BIOMETRIC_CRED_KEY);
+  const credId = localStorage.getItem(mciBioCredKey());
   if(!credId) throw new Error('Biometria ainda não foi ativada neste aparelho.');
   const challenge = crypto.getRandomValues(new Uint8Array(32));
   const assertion = await navigator.credentials.get({
@@ -15522,7 +15552,7 @@ async function enableBiometricClick(){
 function disableBiometricClick(){
   try{
     setBiometricEnabled(false);
-    try{ localStorage.removeItem(BIOMETRIC_CRED_KEY); }catch(e){}
+    try{ localStorage.removeItem(mciBioCredKey()); }catch(e){}
     updateBioStatusUI();
     showToast('Biometria desativada.');
   }catch(e){}
@@ -15544,6 +15574,8 @@ async function completeAppUnlock(){
   }
 }
 async function tryUnlockBiometric(){
+  if(!isBiometricEnabled()) return;
+  const profileAtStart=mciProfileId();
   const err = document.getElementById('pin-unlock-err');
   const bioBtn = document.getElementById('bio-unlock-btn');
   try{
@@ -15553,14 +15585,11 @@ async function tryUnlockBiometric(){
     if(plugin){
       await verifyNativeBiometric();
     } else {
-      const credId = localStorage.getItem(BIOMETRIC_CRED_KEY);
-      if(!credId){
-        await enrollWebBiometric();
-        setBiometricEnabled(true);
-      } else {
-        await verifyWebBiometric();
-      }
+      const credId = localStorage.getItem(mciBioCredKey());
+      if(!credId) throw new Error('Este perfil nao possui biometria cadastrada. Use seu PIN.');
+      await verifyWebBiometric();
     }
+    if(profileAtStart!==mciProfileId()) throw new Error('Perfil alterado durante a verificacao.');
     await completeAppUnlock();
   }catch(e){
     console.warn('bio unlock', e);
@@ -15593,7 +15622,7 @@ function showPinUnlock(){
   const err = document.getElementById('pin-unlock-err');
   if(err){ err.style.display = 'none'; err.textContent = ''; }
   const bioBtn = document.getElementById('bio-unlock-btn');
-  const pinOn = (function(){ try{ return !!(localStorage.getItem(APP_PIN_KEY)); }catch(e){ return false; } })();
+  const pinOn = (function(){ try{ return !!(localStorage.getItem(mciPinKey())); }catch(e){ return false; } })();
   const bioOn = isBiometricEnabled();
   if(bioBtn){
     bioBtn.style.display = bioOn ? '' : 'none';

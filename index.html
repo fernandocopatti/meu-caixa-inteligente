@@ -1471,6 +1471,13 @@
  #onboard-modal-bg .tut-actions{width:100%;min-width:0;gap:8px}
  #onboard-modal-bg .tut-actions .btn{min-width:0}
 }
+
+/* iPhone: evita zoom automatico ao focar campos pequenos, mantendo pinch-to-zoom. */
+@media (max-width: 880px) {
+  input, select, textarea, [contenteditable="true"] {
+    font-size: max(16px, 1em) !important;
+  }
+}
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -2404,9 +2411,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.12 Beta</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.13 Beta</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-profilekeys-0112</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-zoomlogout-0113</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13047,7 +13054,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-29-profilekeys-0112';
+        const CACHE = 'mci-v2026-12-29-zoomlogout-0113';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -15679,14 +15686,15 @@ function tryUnlockPin(){
 window.tryUnlockPin = tryUnlockPin;
 function forgotPinUnlock(){
   try{
-    if(!confirm('Isso remove o PIN e encerra a sessão. Seus lançamentos continuam salvos no perfil. Continuar?')) return;
-    setAppPin('');
+    if(!confirm('Sair da conta neste aparelho? O PIN, a biometria e os lançamentos do perfil serão preservados.')) return;
+    window.__afterPinUnlock = null;
     currentUser = null;
+    mciSelectedProfileId = null;
     saveAuthSession(null);
     hidePinUnlock();
     showEntryScreen();
-    showToast('Sessão encerrada. Entre de novo.');
-  }catch(e){ console.error(e); }
+    showToast('Sessão encerrada. PIN e biometria preservados.');
+  }catch(e){ console.error('forgotPinUnlock',e); }
 }
 window.saveAppPinClick = saveAppPinClick;
 window.clearAppPinClick = clearAppPinClick;

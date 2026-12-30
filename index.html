@@ -1451,23 +1451,12 @@
   #card-purchases-chart-wrap { height:260px !important; }
 }
 
-/* Ajustes responsivos do tutorial em telas estreitas */
-#onboard-modal-bg { box-sizing:border-box; padding:12px; overflow-x:hidden; }
-#onboard-modal-bg .modal {
-  box-sizing:border-box; width:min(440px,100%); max-width:calc(100vw - 24px);
-  min-width:0; max-height:calc(100dvh - 24px); overflow-y:auto; overflow-x:hidden;
-  margin:auto; padding:20px 16px; overflow-wrap:anywhere;
-}
-#onboard-modal-bg .tut-slide, #onboard-modal-bg .tut-slide * { box-sizing:border-box; max-width:100%; min-width:0; }
-#onboard-modal-bg .tut-slide p, #onboard-modal-bg .tut-slide li { white-space:normal; overflow-wrap:anywhere; }
-#onboard-modal-bg .tut-actions { width:100%; min-width:0; }
-#onboard-modal-bg .tut-actions .btn { min-width:0; }
-@media(max-width:420px){
- #onboard-modal-bg .modal {padding:18px 14px;}
- #onboard-modal-bg .tut-slide h3 {font-size:18px;}
- #onboard-modal-bg .tut-actions {gap:8px;}
- #onboard-modal-bg .tut-actions .btn {padding:10px 12px;}
-}
+#onboard-modal-bg{box-sizing:border-box;padding:12px;overflow-x:hidden}
+#onboard-modal-bg .modal{box-sizing:border-box;width:min(440px,100%);max-width:calc(100vw - 24px);min-width:0;max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden;margin:auto;padding:18px 14px;overflow-wrap:anywhere}
+#onboard-modal-bg .tut-slide,#onboard-modal-bg .tut-slide *{box-sizing:border-box;max-width:100%;min-width:0}
+#onboard-modal-bg .tut-slide p,#onboard-modal-bg .tut-slide li{white-space:normal;overflow-wrap:anywhere}
+#onboard-modal-bg .tut-actions{width:100%;min-width:0;gap:8px}
+#onboard-modal-bg .tut-actions .btn{min-width:0;padding:10px 12px}
 </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -2401,9 +2390,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.9 Beta</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.5</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-mobilebio-0109</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.10 Beta</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.6</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-29-signupfix-0110</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13020,7 +13009,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-29-mobilebio-0109';
+        const CACHE = 'mci-v2026-12-29-signupfix-0110';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13904,12 +13893,7 @@ function initAuthUI(){
     enterAppAs({ provider: 'local', name: 'Usuário local', email: '' });
   });
 
-  document.getElementById('auth-create-profile') && document.getElementById('auth-create-profile').addEventListener('click', ()=>{
-    const name = (document.getElementById('auth-new-profile-name')?.value || '').trim();
-    if(!name){ showToast('Informe um nome para o perfil.'); return; }
-    const p = createProfile(name);
-    enterAppAs({ provider:'local', name: p.name, profileId: p.id });
-  });
+  // Cadastro tratado exclusivamente por authCreateProfile(), com validacao de duplicidade.
 
   document.getElementById('auth-import-backup') && document.getElementById('auth-import-backup').addEventListener('click', ()=>{
     document.getElementById('auth-backup-input')?.click();
@@ -14984,13 +14968,11 @@ function authCreateProfile(){
       }catch(e){ console.warn('pin save', e); }
     }
     const wantBio = !!(document.getElementById('auth-signup-bio')||{}).checked;
-    // Aciona biometria somente uma vez, depois da entrada no perfil.
-    Promise.resolve(enterAppAs({ provider:'local', name: p.name, profileId: p.id, profileType: type }))
+    Promise.resolve(enterAppAs({ provider:'local', name:p.name, profileId:p.id, profileType:type }))
       .then(function(){
-        if(wantBio && !isBiometricEnabled() && typeof enableBiometricClick === 'function'){
+        if(wantBio && !isBiometricEnabled() && typeof enableBiometricClick==='function')
           return enableBiometricClick();
-        }
-      }).catch(function(e){ console.warn('Entrada/biometria',e); });
+      }).catch(function(err){console.warn('Entrada/biometria',err);});
   }catch(err){
     console.error(err);
     alert('Erro ao criar perfil: '+(err.message||err));
@@ -15488,10 +15470,10 @@ async function verifyNativeBiometric(){
   }
   throw new Error('API biométrica não reconhecida no plugin.');
 }
-let mciBiometricEnrollmentBusy=false;
+let mciBioEnrollmentBusy=false;
 async function enableBiometricClick(){
-  if(mciBiometricEnrollmentBusy || isBiometricEnabled()) return;
-  mciBiometricEnrollmentBusy=true;
+  if(mciBioEnrollmentBusy || isBiometricEnabled()) return;
+  mciBioEnrollmentBusy=true;
   try{
     const avail = await biometricAvailable();
     if(!avail){
@@ -15513,7 +15495,7 @@ async function enableBiometricClick(){
   }catch(e){
     console.error(e);
     alert('Não ativou a biometria: '+(e.message||e));
-  }finally{mciBiometricEnrollmentBusy=false;}
+  }finally{mciBioEnrollmentBusy=false;}
 }
 function disableBiometricClick(){
   try{

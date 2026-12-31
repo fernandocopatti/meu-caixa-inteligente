@@ -2411,9 +2411,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.14 Beta</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.15 Beta</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-30-pinsecure-0114</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-31-home-0115</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13054,7 +13054,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-30-pinsecure-0114';
+        const CACHE = 'mci-v2026-12-31-home-0115';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13571,6 +13571,8 @@ async function enterAppAs(user){
     try{ renderCategoriesView(); }catch(e){ console.error(e); }
     try{ renderConfigStorageSection(); }catch(e){}
     updateAuthConfigUI();
+    // Apos autenticacao e carregamento do perfil, abrir sempre a Visao Geral.
+    try{ goToView('dashboard'); }catch(e){ console.warn('Nao foi possivel abrir a Visao Geral', e); }
     try{ maybeShowOnboarding(); }catch(e){}
     setTimeout(()=>{ try{ checkReminders(); }catch(e){} }, 600);
     setTimeout(()=>{ try{ touchVisitSnapshot(); }catch(e){} }, 2500);

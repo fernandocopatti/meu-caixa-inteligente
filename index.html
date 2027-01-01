@@ -1618,7 +1618,7 @@
   <input id="sb-profile-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" style="width:100%;box-sizing:border-box;font-size:16px;margin:6px 0" />
   <button type="button" class="btn" id="sb-link-confirm" style="width:100%">Confirmar vínculo neste aparelho</button>
   <p id="sb-link-status" role="status" aria-live="polite" style="font-size:13px"></p>
-  <p style="font-size:12px">Esta etapa cria somente uma associação local. Não concede acesso na nuvem e não envia lançamentos.</p>
+  <p style="font-size:12px">Esta etapa registra somente o identificador e nome do perfil no Supabase, após PIN correto. Não envia lançamentos nem PINs.</p>
 </div>
   <p id="sb-pilot-status" role="status" aria-live="polite" style="font-size:13px;overflow-wrap:anywhere">Nenhuma sessão Supabase verificada.</p>
 </div>
@@ -2427,9 +2427,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.17 Beta - vinculação local</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.18 Beta - vínculos Supabase</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-profilelink-0117</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-cloudlink-0118</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13070,7 +13070,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2027-01-01-profilelink-0117';
+        const CACHE = 'mci-v2027-01-01-cloudlink-0118';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -15953,6 +15953,16 @@ init();
     }
     if(!profiles.length)linkStatus.textContent='Nenhum perfil local existente para vincular.';
   }
+  async function refreshCloudLinks(){
+    if(!verifiedUserId)return;
+    const {data,error}=await client.from('mci_profile_links').select('local_profile_id,profile_label').eq('user_id',verifiedUserId);
+    if(error){linkStatus.textContent='Não foi possível consultar os vínculos na nuvem: '+error.message;return;}
+    const ids=new Set((data||[]).map(p=>p.local_profile_id));
+    for(const opt of profileChoice.options){
+      const profile=loadProfiles().find(p=>p.id===opt.value);
+      opt.textContent=(profile?.name||'Perfil')+(ids.has(opt.value)?' (já vinculado)':'');
+    }
+  }
   linkButton.addEventListener('click',async()=>{
     linkButton.disabled=true;
     try{
@@ -15969,7 +15979,16 @@ init();
       const current=localStorage.getItem(key);
       if(current&&current!==data.user.id)throw new Error('Perfil já vinculado a outra identidade neste aparelho.');
       localStorage.setItem(key,data.user.id);
-      linkStatus.textContent='Vínculo local confirmado para este perfil. Nenhum dado financeiro foi enviado.';
+      const profile=loadProfiles().find(p=>p.id===id);
+      const {error:cloudError}=await client.from('mci_profile_links').upsert({
+        user_id:data.user.id,local_profile_id:id,profile_label:profile.name
+      },{onConflict:'user_id,local_profile_id',ignoreDuplicates:true});
+      if(cloudError){
+        linkStatus.textContent='PIN confirmado e vínculo local preservado. Falha ao registrar na nuvem: '+cloudError.message;
+      }else{
+        linkStatus.textContent='Vínculo registrado no Supabase. PIN e lançamentos permanecem no aparelho.';
+      }
+      await refreshCloudLinks();
     }catch(e){linkStatus.textContent=e.message||'Erro ao vincular perfil.';}
     finally{linkButton.disabled=false;}
   });
@@ -15985,7 +16004,7 @@ init();
       const {data,error}=await client.auth.getUser();
       if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
       const u=data.user;
-      verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';
+      verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';await refreshCloudLinks();
       update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Perfis locais NÃO vinculados neste teste.');
       logout.style.display='block';
     }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}

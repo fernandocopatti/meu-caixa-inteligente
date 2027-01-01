@@ -1606,6 +1606,13 @@
           Cadastrar com Google
         </span>
       </button>
+      <div id="sb-pilot-panel" style="padding:12px;border:1px solid #4b9585;border-radius:12px;margin-bottom:12px">
+  <strong>Teste de autenticação Supabase</strong>
+  <p style="font-size:13px">Teste isolado: confirma sua conta Google sem criar ou vincular perfis e sem alterar lançamentos.</p>
+  <button type="button" class="btn" id="sb-pilot-login" style="width:100%">Testar login Google seguro</button>
+  <button type="button" class="btn" id="sb-pilot-logout" style="width:100%;margin-top:8px;display:none">Encerrar sessão Supabase de teste</button>
+  <p id="sb-pilot-status" role="status" aria-live="polite" style="font-size:13px;overflow-wrap:anywhere">Nenhuma sessão Supabase verificada.</p>
+</div>
       <div id="google-btn-wrap" style="display:flex;justify-content:center;margin:0 0 10px;"></div>
       <input type="hidden" id="auth-google-client-id" value="366921253291-47ra3dkdid71dr2kvr8a3ac4v7b77t5s.apps.googleusercontent.com">
       <p class="auth-note" style="margin:0 0 12px;">Cria o perfil com seu nome e e-mail do Google. Depois dá para ativar PIN, biometria e backup no Drive.</p>
@@ -2411,9 +2418,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.15 Beta</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.16 Beta - teste Supabase</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-31-home-0115</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2026-12-31-supabase-pilot-0116</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13054,7 +13061,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2026-12-31-home-0115';
+        const CACHE = 'mci-v2026-12-31-supabase-pilot-0116';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -13744,6 +13751,7 @@ async function loginWithGoogleNative(){
 window.loginWithGoogleNative = loginWithGoogleNative;
 
 function handleGoogleCredential(response){
+  showToast("Login Google antigo indisponível neste teste. Use o botão Supabase."); return;
   try{
     if(!response || !response.credential){
       showToast('Login Google cancelado ou sem credencial.');
@@ -13792,6 +13800,12 @@ function renderGoogleButton(){
     return;
   }
 
+  // Piloto: nao permitir o fluxo GIS antigo sem validacao de token.
+  if(wrap) wrap.style.display = 'none';
+  if(nativeBtn) nativeBtn.style.display = 'none';
+  if(hint) hint.style.display = 'none';
+  if(clickHint) clickHint.style.display = 'none';
+  return;
   // No navegador: GIS (botão oficial Google) + mantém botão nativo como fallback
   if(!wrap) return;
   wrap.innerHTML = '';
@@ -15905,6 +15919,50 @@ window.logoutAccount = logoutAccount;
 
 init();
 
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  const URL_BASE='https://zjsdffkofdyzlibhdxdk.supabase.co';
+  const PUBLIC_KEY='sb_publishable_IpFvl3WAWc_ByLt77hUE7g_3j87fRHf';
+  const status=document.getElementById('sb-pilot-status');
+  const login=document.getElementById('sb-pilot-login');
+  const logout=document.getElementById('sb-pilot-logout');
+  const update=(text)=>{if(status)status.textContent=text;};
+  if(!login || !logout || !status)return;
+  if(!window.supabase || typeof window.supabase.createClient!=='function'){
+    update('Biblioteca Supabase indisponível. Verifique a conexão com a internet.');return;
+  }
+  const client=window.supabase.createClient(URL_BASE,PUBLIC_KEY,{auth:{persistSession:true,detectSessionInUrl:true,autoRefreshToken:true}});
+  async function refresh(){
+    try{
+      const {data,error}=await client.auth.getUser();
+      if(error || !data || !data.user){update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
+      const u=data.user;
+      update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Perfis locais NÃO vinculados neste teste.');
+      logout.style.display='block';
+    }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}
+  }
+  login.addEventListener('click',async()=>{
+    if(location.protocol!=='https:' || location.hostname===''){
+      update('Teste OAuth exige abrir o app em seu endereço HTTPS publicado, autorizado no Supabase.');return;
+    }
+    login.disabled=true;
+    update('Iniciando autenticação Google pelo Supabase...');
+    try{
+      const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+      if(error)throw error;
+    }catch(e){update('Não foi possível iniciar: '+(e.message||e));login.disabled=false;}
+  });
+  logout.addEventListener('click',async()=>{
+    const {error}=await client.auth.signOut();
+    if(error)update('Falha ao encerrar: '+error.message);
+    else await refresh();
+  });
+  refresh();
+})();
 </script>
 </body>
 </html>

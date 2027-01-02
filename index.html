@@ -1611,7 +1611,16 @@
   <p style="font-size:13px">Teste isolado: confirma sua conta Google sem criar ou vincular perfis e sem alterar lançamentos.</p>
   <button type="button" class="btn" id="sb-pilot-login" style="width:100%">Testar login Google seguro</button>
   <button type="button" class="btn" id="sb-pilot-logout" style="width:100%;margin-top:8px;display:none">Encerrar sessão Supabase de teste</button>
-  <div id="sb-link-panel" style="margin-top:12px;display:none">
+  <div id="sb-enter-panel" style="display:none;margin:12px 0;padding:12px;border:1px solid #4b9585;border-radius:12px">
+<strong>Entrar no perfil vinculado</strong>
+<label for="sb-enter-choice" style="display:block;margin-top:8px">Perfil disponível neste aparelho</label>
+<select id="sb-enter-choice" style="width:100%;font-size:16px;margin:6px 0"></select>
+<label for="sb-enter-pin" style="display:block">PIN do perfil</label>
+<input id="sb-enter-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" style="width:100%;font-size:16px;box-sizing:border-box;margin:6px 0" />
+<button type="button" class="btn" id="sb-enter-confirm" style="width:100%">Entrar na Visão Geral</button>
+<p id="sb-enter-status" role="status" aria-live="polite" style="font-size:13px"></p>
+</div>
+<div id="sb-link-panel" style="margin-top:12px;display:none">
   <label for="sb-profile-choice">Perfil local para vincular neste aparelho</label>
   <select id="sb-profile-choice" style="width:100%;font-size:16px;margin:6px 0"></select>
   <label for="sb-profile-pin">PIN exclusivo do perfil selecionado</label>
@@ -2427,9 +2436,9 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.18 Beta - vínculos Supabase</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - login e segurança</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
-          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-cloudlink-0118</strong></div>
+          <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-authsafe-0120</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
         </div>
         <div class="card" style="margin:14px 0;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;" id="auth-config-card">
@@ -13070,7 +13079,7 @@ function registerPWA(){
 
     if('serviceWorker' in navigator){
       const swCode = `
-        const CACHE = 'mci-v2027-01-01-cloudlink-0118';
+        const CACHE = 'mci-v2027-01-01-authsafe-0120';
         self.addEventListener('install', (e)=>{
           self.skipWaiting();
           e.waitUntil(Promise.resolve());
@@ -15869,6 +15878,7 @@ function logoutAccount(){
   try{
     const doLogout = ()=>{
       try{
+        try{ if(typeof window.mciSupabaseSignOut==='function') window.mciSupabaseSignOut(); }catch(e){}
         currentUser = null;
         if(typeof saveAuthSession === 'function') saveAuthSession(null);
         if(typeof showEntryScreen === 'function') showEntryScreen();
@@ -15945,6 +15955,50 @@ init();
   const linkButton=document.getElementById('sb-link-confirm');
   const linkStatus=document.getElementById('sb-link-status');
   let verifiedUserId=null;
+  const enterPanel=document.getElementById('sb-enter-panel');
+  const enterChoice=document.getElementById('sb-enter-choice');
+  const enterPin=document.getElementById('sb-enter-pin');
+  const enterConfirm=document.getElementById('sb-enter-confirm');
+  const enterStatus=document.getElementById('sb-enter-status');
+  async function populateAuthorizedProfiles(){
+    enterChoice.replaceChildren();enterPanel.style.display='none';
+    const {data:userData,error:userError}=await client.auth.getUser();
+    if(userError||!userData?.user||userData.user.id!==verifiedUserId)return;
+    const {data:rows,error}=await client.from('mci_profile_links').select('local_profile_id').eq('user_id',verifiedUserId);
+    if(error){enterStatus.textContent='Falha ao consultar vínculos: '+error.message;return;}
+    const allowed=new Set((rows||[]).map(r=>r.local_profile_id));
+    for(const p of loadProfiles()){
+      if(!allowed.has(p.id))continue;
+      if(localStorage.getItem('mci-supabase-local-link::'+p.id)!==verifiedUserId)continue;
+      const o=document.createElement('option');o.value=p.id;o.textContent=p.name;enterChoice.appendChild(o);
+    }
+    enterPanel.style.display='block';
+    if(!enterChoice.options.length)enterStatus.textContent='Nenhum perfil vinculado neste aparelho. Faça a vinculação com PIN abaixo.';
+    else enterStatus.textContent='Selecione seu perfil e confirme o PIN.';
+  }
+  enterConfirm.addEventListener('click',async()=>{
+    enterConfirm.disabled=true;
+    try{
+      const {data,error}=await client.auth.getUser();
+      if(error||!data?.user||data.user.id!==verifiedUserId)throw Error('Sessão Google inválida. Entre novamente.');
+      const id=enterChoice.value;
+      const profile=loadProfiles().find(p=>p.id===id);
+      if(!profile)throw Error('Perfil local indisponível.');
+      const {data:rows,error:queryError}=await client.from('mci_profile_links').select('local_profile_id').eq('user_id',data.user.id).eq('local_profile_id',id).limit(1);
+      if(queryError||!rows?.length)throw Error('Perfil não vinculado à conta autenticada.');
+      if(localStorage.getItem('mci-supabase-local-link::'+id)!==data.user.id)throw Error('Vínculo local não confirmado neste aparelho.');
+      const prev=mciSelectedProfileId;
+      mciSelectedProfileId=id;
+      let valid=false;
+      try{valid=hasAppPin()&&await checkAppPin(enterPin.value);}finally{mciSelectedProfileId=prev;enterPin.value='';}
+      if(!valid)throw Error('PIN inválido. Acesso recusado.');
+      enterStatus.textContent='PIN confirmado. Abrindo Visão Geral...';
+      await enterAppAs({provider:'local',name:profile.name,profileId:id,profileType:profile.type});
+      goToView('dashboard');
+    }catch(e){enterStatus.textContent=e.message||'Acesso recusado.';}
+    finally{enterConfirm.disabled=false;}
+  });
+
   function fillProfiles(){
     profileChoice.replaceChildren();
     const profiles=typeof loadProfiles==='function'?loadProfiles():[];
@@ -15988,7 +16042,7 @@ init();
       }else{
         linkStatus.textContent='Vínculo registrado no Supabase. PIN e lançamentos permanecem no aparelho.';
       }
-      await refreshCloudLinks();
+      await refreshCloudLinks();await populateAuthorizedProfiles();
     }catch(e){linkStatus.textContent=e.message||'Erro ao vincular perfil.';}
     finally{linkButton.disabled=false;}
   });
@@ -15999,12 +16053,13 @@ init();
     update('Biblioteca Supabase indisponível. Verifique a conexão com a internet.');return;
   }
   const client=window.supabase.createClient(URL_BASE,PUBLIC_KEY,{auth:{persistSession:true,detectSessionInUrl:true,autoRefreshToken:true}});
+  window.mciSupabaseSignOut=()=>client.auth.signOut();
   async function refresh(){
     try{
       const {data,error}=await client.auth.getUser();
-      if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
+      if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';enterPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
       const u=data.user;
-      verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';await refreshCloudLinks();
+      verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';await refreshCloudLinks();await populateAuthorizedProfiles();
       update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Perfis locais NÃO vinculados neste teste.');
       logout.style.display='block';
     }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}

@@ -1607,10 +1607,10 @@
         </span>
       </button>
       <div id="sb-pilot-panel" style="padding:12px;border:1px solid #4b9585;border-radius:12px;margin-bottom:12px">
-  <strong>Teste de autenticação Supabase</strong>
-  <p style="font-size:13px">Teste isolado: confirma sua conta Google sem criar ou vincular perfis e sem alterar lançamentos.</p>
-  <button type="button" class="btn" id="sb-pilot-login" style="width:100%">Testar login Google seguro</button>
-  <button type="button" class="btn" id="sb-pilot-logout" style="width:100%;margin-top:8px;display:none">Encerrar sessão Supabase de teste</button>
+  <strong>Login Google com Supabase</strong>
+  <p style="font-size:13px">Entre com Google, selecione um perfil vinculado e confirme o PIN para abrir a Visão Geral. Seus lançamentos continuam neste aparelho.</p>
+  <button type="button" class="btn" id="sb-pilot-login" style="width:100%">Entrar com Google (Supabase)</button>
+  <button type="button" class="btn" id="sb-pilot-logout" style="width:100%;margin-top:8px;display:none">Sair do Google</button>
   <div id="sb-enter-panel" style="display:none;margin:12px 0;padding:12px;border:1px solid #4b9585;border-radius:12px">
 <strong>Entrar no perfil vinculado</strong>
 <label for="sb-enter-choice" style="display:block;margin-top:8px">Perfil disponível neste aparelho</label>
@@ -2436,7 +2436,7 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - login e segurança</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - login corrigido</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-authsafe-0120</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
@@ -13647,6 +13647,15 @@ function emailFromIdToken(idToken){
 }
 
 async function loginWithGoogleNative(){
+  // All visible Google entry points use the same verified Supabase OAuth flow.
+  const supabaseButton=document.getElementById('sb-pilot-login');
+  if(supabaseButton && !supabaseButton.disabled){
+    supabaseButton.click();
+  }else if(typeof showToast==='function'){
+    showToast('Login Supabase indisponível. Verifique a conexão.');
+  }
+  return;
+
   try{
     notifyUser('Abrindo Google…');
     const webClientId = (getSavedGoogleClientId() || GOOGLE_WEB_CLIENT_ID || '').trim();
@@ -13769,7 +13778,7 @@ async function loginWithGoogleNative(){
 window.loginWithGoogleNative = loginWithGoogleNative;
 
 function handleGoogleCredential(response){
-  showToast("Login Google antigo indisponível neste teste. Use o botão Supabase."); return;
+  showToast("Use o botão Entrar com Google para autenticar pelo Supabase."); return;
   try{
     if(!response || !response.credential){
       showToast('Login Google cancelado ou sem credencial.');
@@ -16060,7 +16069,7 @@ init();
       if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';enterPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
       const u=data.user;
       verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';await refreshCloudLinks();await populateAuthorizedProfiles();
-      update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Perfis locais NÃO vinculados neste teste.');
+      update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Selecione um perfil vinculado e informe o PIN.');
       logout.style.display='block';
     }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}
   }

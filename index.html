@@ -2436,7 +2436,7 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - login corrigido</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - entrada simplificada</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-authsafe-0120</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
@@ -15983,7 +15983,7 @@ init();
     }
     enterPanel.style.display='block';
     if(!enterChoice.options.length)enterStatus.textContent='Nenhum perfil vinculado neste aparelho. Faça a vinculação com PIN abaixo.';
-    else enterStatus.textContent='Selecione seu perfil e confirme o PIN.';
+    else enterStatus.textContent='Perfil reconhecido. Digite seu PIN para abrir a Visão Geral.';
   }
   enterConfirm.addEventListener('click',async()=>{
     enterConfirm.disabled=true;
@@ -16057,9 +16057,41 @@ init();
   });
 
   const update=(text)=>{if(status)status.textContent=text;};
+  status.style.fontSize='12px';
   if(!login || !logout || !status)return;
   if(!window.supabase || typeof window.supabase.createClient!=='function'){
     update('Biblioteca Supabase indisponível. Verifique a conexão com a internet.');return;
+  }
+  // Interface unificada: somente o botao Entrar com Google da aba Entrar.
+  const loginTab=document.getElementById('auth-panel-login');
+  const pilot=document.getElementById('sb-pilot-panel');
+  if(loginTab && pilot){
+    const googleButton=Array.from(loginTab.querySelectorAll('button')).find(b=>b.textContent.trim()==='Entrar com Google');
+    if(googleButton)googleButton.insertAdjacentElement('afterend',pilot);
+    else loginTab.prepend(pilot);
+    pilot.style.border='0';pilot.style.padding='0';pilot.style.margin='8px 0';
+    const title=pilot.querySelector('strong');if(title)title.style.display='none';
+    const description=pilot.querySelector('p');if(description)description.style.display='none';
+    login.style.display='none'; // existing visible button calls loginWithGoogleNative -> this hidden handler
+    logout.style.display='none';
+    const linkTitle=document.createElement('button');
+    linkTitle.type='button';linkTitle.textContent='Vincular outro perfil';
+    linkTitle.className='btn secondary';linkTitle.style.width='100%';linkTitle.style.marginTop='10px';
+    linkTitle.setAttribute('aria-expanded','false');
+    const parent=linkPanel.parentElement;
+    parent.insertBefore(linkTitle,linkPanel);
+    linkPanel.style.display='none';
+    linkTitle.addEventListener('click',()=>{
+      const show=linkPanel.style.display==='none';
+      linkPanel.style.display=show?'block':'none';
+      linkTitle.setAttribute('aria-expanded',String(show));
+    });
+    window.mciShowLinkedProfileEntry=()=>{
+      if(typeof switchAuthTab==='function')switchAuthTab('login');
+      linkPanel.style.display='none';
+      linkTitle.setAttribute('aria-expanded','false');
+      if(enterChoice.options.length===1){enterChoice.selectedIndex=0;}
+    };
   }
   const client=window.supabase.createClient(URL_BASE,PUBLIC_KEY,{auth:{persistSession:true,detectSessionInUrl:true,autoRefreshToken:true}});
   window.mciSupabaseSignOut=()=>client.auth.signOut();
@@ -16068,9 +16100,9 @@ init();
       const {data,error}=await client.auth.getUser();
       if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';enterPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
       const u=data.user;
-      verifiedUserId=u.id;fillProfiles();linkPanel.style.display='block';await refreshCloudLinks();await populateAuthorizedProfiles();
+      verifiedUserId=u.id;fillProfiles();await refreshCloudLinks();await populateAuthorizedProfiles();if(window.mciShowLinkedProfileEntry)window.mciShowLinkedProfileEntry();
       update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Selecione um perfil vinculado e informe o PIN.');
-      logout.style.display='block';
+      logout.style.display='none';
     }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}
   }
   login.addEventListener('click',async()=>{

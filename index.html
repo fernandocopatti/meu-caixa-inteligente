@@ -1598,6 +1598,7 @@
 
     <!-- ===== CADASTRO ===== -->
     <div class="auth-panel active" id="auth-panel-signup">
+<p style="font-size:14px;color:var(--ink-dim)">Sem Google? Crie um perfil local com PIN. Seus dados permanecem neste aparelho.</p>
       <p class="auth-sub">Crie seu perfil neste aparelho. O jeito mais rápido é com Google — ou preencha o formulário abaixo.</p>
 
       <button type="button" class="btn" id="auth-google-native-btn" onclick="loginWithGoogleNative()" style="width:100%;margin:0 0 10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;">
@@ -1611,7 +1612,17 @@
   <p style="font-size:13px">Entre com Google, selecione um perfil vinculado e confirme o PIN para abrir a Visão Geral. Seus lançamentos continuam neste aparelho.</p>
   <button type="button" class="btn" id="sb-pilot-login" style="width:100%">Entrar com Google (Supabase)</button>
   <button type="button" class="btn" id="sb-pilot-logout" style="width:100%;margin-top:8px;display:none">Sair do Google</button>
-  <div id="sb-enter-panel" style="display:none;margin:12px 0;padding:12px;border:1px solid #4b9585;border-radius:12px">
+  <div id="sb-first-google" style="display:none;margin:12px 0;padding:14px;border:1px solid #4b9585;border-radius:12px">
+<strong>Primeiro acesso com Google</strong>
+<p>Crie um PIN para proteger seu perfil financeiro. Nenhum lançamento existente será alterado.</p>
+<label for="sb-first-pin">Criar PIN (4 a 8 números)</label>
+<input id="sb-first-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" style="width:100%;box-sizing:border-box;margin:6px 0;font-size:16px">
+<label for="sb-first-confirm">Confirmar PIN</label>
+<input id="sb-first-confirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" style="width:100%;box-sizing:border-box;margin:6px 0;font-size:16px">
+<button type="button" id="sb-first-create" class="btn" style="width:100%">Criar meu perfil com Google</button>
+<p id="sb-first-status" role="status" aria-live="polite"></p>
+</div>
+<div id="sb-enter-panel" style="display:none;margin:12px 0;padding:12px;border:1px solid #4b9585;border-radius:12px">
 <strong>Entrar no perfil vinculado</strong>
 <label for="sb-enter-choice" style="display:block;margin-top:8px">Perfil disponível neste aparelho</label>
 <select id="sb-enter-choice" style="width:100%;font-size:16px;margin:6px 0"></select>
@@ -1672,6 +1683,7 @@
 
     <!-- ===== ENTRAR ===== -->
     <div class="auth-panel" id="auth-panel-login">
+<button type="button" class="btn secondary" onclick="switchAuthTab('signup')" style="width:100%;margin-bottom:12px">Continuar sem Google</button>
       <p class="auth-sub">Entre em um perfil já criado neste aparelho, com Google ou recuperando um backup.</p>
 
       <div id="auth-profiles-list" style="margin-bottom:14px;"></div>
@@ -2436,7 +2448,7 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.20 Beta - entrada simplificada</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.24 Beta - acesso e backup</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-authsafe-0120</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
@@ -15964,6 +15976,33 @@ init();
   const linkButton=document.getElementById('sb-link-confirm');
   const linkStatus=document.getElementById('sb-link-status');
   let verifiedUserId=null;
+  const firstPanel=document.getElementById('sb-first-google');
+  const firstPin=document.getElementById('sb-first-pin');
+  const firstConfirm=document.getElementById('sb-first-confirm');
+  const firstStatus=document.getElementById('sb-first-status');
+  const firstCreate=document.getElementById('sb-first-create');
+  firstCreate.addEventListener('click',async()=>{
+    firstCreate.disabled=true;
+    try{
+      const {data,error}=await client.auth.getUser();
+      if(error||!data?.user||data.user.id!==verifiedUserId)throw Error('Entre com Google novamente.');
+      if(loadProfiles().length)throw Error('Já existem perfis neste aparelho. Vincule um perfil existente, sem criar outro.');
+      const pin=firstPin.value;
+      if(!/^\d{4,8}$/.test(pin)||pin!==firstConfirm.value)throw Error('Informe e confirme o mesmo PIN de 4 a 8 números.');
+      const label=(data.user.user_metadata?.full_name||data.user.user_metadata?.name||data.user.email?.split('@')[0]||'Meu perfil').slice(0,80);
+      const profile=createProfile(label,'pessoal');
+      const previous=mciSelectedProfileId;
+      mciSelectedProfileId=profile.id;
+      try{await setAppPin(pin);}finally{mciSelectedProfileId=previous;firstPin.value='';firstConfirm.value='';}
+      localStorage.setItem('mci-supabase-local-link::'+profile.id,data.user.id);
+      const {error:saveError}=await client.from('mci_profile_links').insert({user_id:data.user.id,local_profile_id:profile.id,profile_label:profile.name});
+      if(saveError){firstStatus.textContent='Perfil local criado. Registro na nuvem pendente: '+saveError.message;return;}
+      firstPanel.style.display='none';
+      await populateAuthorizedProfiles();
+      enterStatus.textContent='Perfil criado e vinculado. Digite seu PIN para entrar.';
+    }catch(e){firstStatus.textContent=e.message||'Não foi possível criar o perfil.';}
+    finally{firstCreate.disabled=false;}
+  });
   const enterPanel=document.getElementById('sb-enter-panel');
   const enterChoice=document.getElementById('sb-enter-choice');
   const enterPin=document.getElementById('sb-enter-pin');
@@ -16075,12 +16114,13 @@ init();
     login.style.display='none'; // existing visible button calls loginWithGoogleNative -> this hidden handler
     logout.style.display='none';
     const linkTitle=document.createElement('button');
-    linkTitle.type='button';linkTitle.textContent='Vincular outro perfil';
+    linkTitle.type='button';linkTitle.textContent='Vincular perfil existente';
     linkTitle.className='btn secondary';linkTitle.style.width='100%';linkTitle.style.marginTop='10px';
     linkTitle.setAttribute('aria-expanded','false');
     const parent=linkPanel.parentElement;
     parent.insertBefore(linkTitle,linkPanel);
     linkPanel.style.display='none';
+    const note=document.createElement('p');note.style.fontSize='12px';note.textContent='Vincular não exclui outros perfis. A troca exclusiva de perfil será liberada após revisão de segurança.';linkTitle.insertAdjacentElement('afterend',note);
     linkTitle.addEventListener('click',()=>{
       const show=linkPanel.style.display==='none';
       linkPanel.style.display=show?'block':'none';
@@ -16098,9 +16138,9 @@ init();
   async function refresh(){
     try{
       const {data,error}=await client.auth.getUser();
-      if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';enterPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
+      if(error || !data || !data.user){verifiedUserId=null;linkPanel.style.display='none';enterPanel.style.display='none';firstPanel.style.display='none';update('Nenhuma conta Google validada no Supabase.');logout.style.display='none';return;}
       const u=data.user;
-      verifiedUserId=u.id;fillProfiles();await refreshCloudLinks();await populateAuthorizedProfiles();if(window.mciShowLinkedProfileEntry)window.mciShowLinkedProfileEntry();
+      verifiedUserId=u.id;fillProfiles();await refreshCloudLinks();await populateAuthorizedProfiles();firstPanel.style.display=loadProfiles().length===0?'block':'none';if(window.mciShowLinkedProfileEntry)window.mciShowLinkedProfileEntry();
       update('Conta validada no Supabase: '+(u.email||'sem e-mail')+'. Identificador: '+u.id+'. Selecione um perfil vinculado e informe o PIN.');
       logout.style.display='none';
     }catch(e){update('Falha ao verificar sessão: '+(e.message||e));}

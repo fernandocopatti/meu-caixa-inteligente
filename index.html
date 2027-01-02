@@ -2448,7 +2448,7 @@
         <p class="view-desc">Backup local e na nuvem (GitHub Gist), limites de cartão, recorrências, fechamento do período e preferências. Exporte backup com frequência.</p>
                 <div id="mci-version-info" role="status" style="margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);line-height:1.6;">
           <div style="font-size:13px;font-weight:700;">Sobre o aplicativo</div>
-          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.24 Beta - acesso e backup</strong></div>
+          <div style="font-size:12px;">Meu Caixa Inteligente <strong>v0.10.24 Beta - restauração corrigida</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);">Compilação: <strong>2026-12-29.8</strong></div>
           <div style="font-size:11px;color:var(--ink-dim);word-break:break-word;">Recuperação: IndexedDB | Identificador: <strong>mci-v2027-01-01-authsafe-0120</strong></div>
           <div style="font-size:11px;color:var(--ink-faint);">Versão em testes. A versão exibida identifica o código carregado neste aparelho.</div>
@@ -14028,52 +14028,7 @@ function initAuthUI(){
     document.getElementById('auth-backup-input')?.click();
   });
 
-  document.getElementById('auth-backup-input') && document.getElementById('auth-backup-input').addEventListener('change', async (e)=>{
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if(!file) return;
-    try{
-      const textJson = await file.text();
-      const parsed = JSON.parse(textJson);
-      if(!parsed || typeof parsed !== 'object'){ showToast('Backup inválido.'); return; }
-      // aceita backup completo ou só state
-      const payload = parsed.transactions ? parsed : (parsed.state || parsed.data || parsed);
-      if(!payload || !Array.isArray(payload.transactions) && !payload.categories){
-        // ainda pode ser state sem transactions
-        if(!payload || typeof payload !== 'object'){ showToast('Arquivo não parece backup do Livro-Caixa.'); return; }
-      }
-      let name = (document.getElementById('auth-new-profile-name')?.value || '').trim();
-      if(!name) name = (parsed.profileName || parsed.userName || file.name.replace(/\.json$/i,'').slice(0,40) || 'Restaurado');
-      const p = createProfile(name);
-      const user = { provider:'local', name: p.name, profileId: p.id };
-      currentUser = user;
-      saveAuthSession(user);
-      STORAGE_KEY = activeStorageKey();
-      // grava direto no storage do perfil
-      try{
-        if(STORAGE_MODE === 'local'){
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.transactions ? payload : {
-            transactions: payload.transactions || [],
-            categories: payload.categories,
-            categoryRules: payload.categoryRules,
-            settings: payload.settings,
-            accountLimits: payload.accountLimits,
-            accounts: payload.accounts,
-            goals: payload.goals,
-            debts: payload.debts,
-            importPrefs: payload.importPrefs,
-            recurringTemplates: payload.recurringTemplates,
-            transactionTypes: payload.transactionTypes
-          }));
-        }
-      }catch(err){ console.warn(err); }
-      await enterAppAs(user);
-      showToast('Backup importado no perfil '+p.name);
-    }catch(err){
-      console.error(err);
-      showToast('Não consegui ler o backup.');
-    }
-  });
+
 
   const cfgSave = document.getElementById('cfg-save-google-client');
   if(cfgSave) cfgSave.addEventListener('click', ()=>{
@@ -15125,46 +15080,49 @@ function authImportBackupClick(){
   if(inp) inp.click();
 }
 async function authImportBackupFile(e){
-  const file = e && e.target && e.target.files && e.target.files[0];
-  if(e && e.target) e.target.value = '';
-  if(!file) return;
+  const file=e?.target?.files?.[0];
+  if(e?.target)e.target.value='';
+  if(!file)return;
   try{
-    const textJson = await file.text();
-    const parsed = JSON.parse(textJson);
-    if(!parsed || typeof parsed !== 'object'){ showToast('Backup inválido.'); return; }
-    const payload = parsed.transactions ? parsed : (parsed.state || parsed.data || parsed);
-    if(!payload || typeof payload !== 'object'){ showToast('Arquivo não parece backup do app.'); return; }
-    let name = ((document.getElementById('auth-new-profile-name')||{}).value || '').trim();
-    if(!name) name = (parsed.profileName || parsed.userName || file.name.replace(/\.json$/i,'').slice(0,40) || 'Restaurado');
-    const p = createProfile(name);
-    const user = { provider:'local', name: p.name, profileId: p.id };
-    currentUser = user;
-    saveAuthSession(user);
-    STORAGE_KEY = activeStorageKey();
+    const parsed=JSON.parse(await file.text());
+    const payload=Array.isArray(parsed?.transactions)?parsed:(parsed?.state||parsed?.data);
+    if(!payload||!Array.isArray(payload.transactions))throw Error('Arquivo não contém lançamentos válidos.');
+    const total=payload.transactions.length;
+    if(!confirm('Backup encontrado com '+total+' lançamentos.\n\nSerá criado um NOVO perfil independente para restaurar os dados, sem substituir os perfis existentes. Continuar?'))return;
+    const label=String(parsed.profileName||'Backup restaurado').trim().slice(0,65)||'Backup restaurado';
+    const name=label+' (restaurado '+new Date().toLocaleDateString('pt-BR')+')';
+    // Prepare storage before creating a profile. Never swallow storage errors.
+    const user={provider:'local',name,profileId:null};
+    const restored={...payload,transactions:payload.transactions};
+    const json=JSON.stringify(restored);
+    if(!json)throw Error('Falha ao preparar backup.');
+    // Creating a new profile avoids overwriting existing financial data.
+    const p=createProfile(name,'pessoal');
+    user.profileId=p.id;user.name=p.name;
+    const key=storageKeyForUser(user);
     try{
-      if(typeof STORAGE_MODE !== 'undefined' && STORAGE_MODE === 'local'){
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.transactions ? payload : {
-          transactions: payload.transactions || [],
-          categories: payload.categories,
-          categoryRules: payload.categoryRules,
-          settings: payload.settings,
-          accountLimits: payload.accountLimits,
-          accounts: payload.accounts,
-          goals: payload.goals,
-          debts: payload.debts,
-          importPrefs: payload.importPrefs,
-          recurringTemplates: payload.recurringTemplates,
-          transactionTypes: payload.transactionTypes
-        }));
+      if(STORAGE_MODE==='cloud'){
+        if(!window.storage?.set)throw Error('Armazenamento indisponível.');
+        await window.storage.set(key,json,false);
+      }else{
+        localStorage.setItem(key,json);
       }
-    }catch(err){ console.warn(err); }
+    }catch(err){
+      // Leave existing profiles untouched; remove only the failed new profile metadata.
+      saveProfiles(loadProfiles().filter(x=>x.id!==p.id));
+      throw Error('Não foi possível gravar os dados restaurados: '+(err.message||err));
+    }
+    currentUser=user;
+    saveAuthSession(user);
     await enterAppAs(user);
-    showToast('Backup importado no perfil '+p.name);
-  }catch(err){
-    console.error(err);
-    alert('Não consegui ler o backup.');
-  }
+    if(!Array.isArray(state.transactions)||state.transactions.length!==total){
+      throw Error('O arquivo foi gravado, mas a leitura do perfil não confirmou os '+total+' lançamentos. Não altere nem exclua o backup original.');
+    }
+    renderTransactions();renderDashboard();
+    alert('Restauração confirmada: '+total+' lançamentos no perfil '+p.name+'.');
+  }catch(err){console.error('Importação JSON',err);alert('Não foi possível concluir a restauração: '+(err.message||err));}
 }
+
 window.authCreateProfile = authCreateProfile;
 window.authContinueLocal = authContinueLocal;
 window.authImportBackupClick = authImportBackupClick;
